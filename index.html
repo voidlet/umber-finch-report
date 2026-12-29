@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="A technical reconstruction of Claude Desktop’s Umber Finch device-check runtime, from encrypted WASM to native attestation."><meta name="author" content="voidlet"><meta name="color-scheme" content="dark"><title>umber-finch: what Claude Desktop sees, and how it asks</title><style>:root{color-scheme:dark;--bg:#1e1e2e;--surface:#181825;--panel:#313244;--border:#45475a;--muted:#a6adc8;--dim:#7f849c;--text:#cdd6f4;--body:#bac2de;--accent:#cba6f7;--host:#89b4fa;--wasm:#94e2d5;--inner:#b4befe;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--sans:Inter,"Segoe UI",system-ui,-apple-system,BlinkMacSystemFont,sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:78px}body{margin:0;background:var(--bg);color:var(--body);font-family:var(--sans);font-size:16px;line-height:1.72;letter-spacing:-.009em}a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}a:hover{color:white}button,input{font:inherit}button,a,summary,input{outline-offset:4px}button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--accent)}button{cursor:pointer}.skip{position:absolute;left:-9999px}.skip:focus{left:12px;top:12px;z-index:50;background:var(--accent);color:var(--bg);padding:10px}
+.topbar{position:sticky;top:0;z-index:20;border-bottom:1px solid var(--border);background:#1e1e2ef7;backdrop-filter:blur(12px)}.top-inner{max-width:1274px;margin:auto;padding:0 34px;display:flex;align-items:center;justify-content:space-between;height:58px;gap:12px}.brand{font-family:var(--mono);font-size:13px;letter-spacing:-.035em;color:var(--text);font-weight:700;text-decoration:none;display:flex;gap:9px;align-items:center}.brand-mark{width:11px;height:11px;background:var(--accent);display:inline-block;box-shadow:4px 4px 0 #6c7086}.top-actions{display:flex;align-items:center;gap:8px}.top-actions a,.top-actions button,.small-button{border:1px solid var(--border);background:transparent;color:var(--body);padding:5px 10px;font-family:var(--mono);font-size:11px;text-decoration:none;line-height:1.7;border-radius:0}.top-actions button:hover,.small-button:hover{border-color:var(--accent);color:var(--accent)}#progress{height:2px;background:var(--accent);width:0;position:absolute;bottom:-1px;left:0}
+.shell{max-width:1274px;margin:auto;display:grid;grid-template-columns:234px minmax(0,1fr);gap:48px;padding:0 34px}.sidebar{position:sticky;top:79px;align-self:start;max-height:calc(100vh - 95px);overflow:auto;padding:37px 20px 28px 0;border-right:1px solid var(--border);scrollbar-width:thin;scrollbar-color:var(--border) transparent}.toc-title,.eyebrow,.meta-label,.fig-head,.section-kicker{font-family:var(--mono);text-transform:uppercase;letter-spacing:.09em;font-size:11px;color:var(--muted);font-weight:600}.toc-title{margin:0 0 13px}.toc-list{list-style:none;margin:0;padding:0}.toc-list li{margin:0}.toc-list a{display:grid;grid-template-columns:26px 1fr;gap:5px;text-decoration:none;color:var(--muted);padding:6px 8px 6px 0;font-size:12px;line-height:1.4;border-left:2px solid transparent}.toc-list .toc-num{font-family:var(--mono);font-size:10px;color:var(--dim);padding-left:5px}.toc-list a.active{color:var(--accent);border-left-color:var(--accent);background:#cba6f710}.toc-list a:hover{color:var(--text)}.side-meta{border-top:1px solid var(--border);margin-top:23px;padding-top:13px;font-size:11px;color:var(--dim);font-family:var(--mono)}.mobile-toc{display:none}
+article{min-width:0;width:100%;max-width:900px;padding-bottom:80px}.hero{padding:54px 0 30px;border-bottom:1px solid var(--border)}.hero h1{font-size:clamp(40px,5.5vw,81px);font-weight:730;letter-spacing:-.065em;line-height:1.02;color:var(--text);margin:16px 0 22px;max-width:100%}.hero h1 span{color:var(--accent);display:block}.eyebrow{display:flex;gap:10px;align-items:center}.eyebrow:before{content:"";display:inline-block;width:22px;height:2px;background:var(--accent)}.byline{display:flex;flex-wrap:wrap;gap:7px 26px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:12px 0;margin:24px 0;font-family:var(--mono);font-size:12px;color:var(--muted)}.byline strong{color:var(--text);font-weight:500}.lead{font-size:21px;line-height:1.6;color:var(--text);max-width:100%;margin:0 0 24px}.hero .intro-copy{max-width:100%;font-size:14px;color:var(--muted)}.hero .intro-copy p{margin:10px 0}.hero .intro-copy strong{color:var(--body)}.hero-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--border);margin:24px 0}.hero-stat{padding:15px 14px;border-right:1px solid var(--border);min-width:0}.hero-stat:last-child{border:0}.hero-stat strong{display:block;font-family:var(--mono);color:var(--accent);font-size:clamp(23px,3vw,34px);font-weight:600;line-height:1.2;letter-spacing:-.06em}.hero-stat span{display:block;margin-top:6px;color:var(--muted);font-size:11px;font-family:var(--mono);text-transform:uppercase;letter-spacing:.025em}
+.report-section{padding:38px 0 25px;border-bottom:1px solid var(--border);min-width:0}.section-kicker{color:var(--accent);margin-bottom:8px}.report-section h2{font-size:clamp(27px,3.6vw,43px);line-height:1.12;color:var(--text);letter-spacing:-.045em;margin:0 0 24px;font-weight:650;scroll-margin-top:83px}.report-section h3:not(.diagram h3){font-size:22px;margin:32px 0 12px;line-height:1.3;color:var(--text);letter-spacing:-.035em}.report-section p{margin:0 0 18px}.report-section p,.report-section li{max-width:100%}.report-section strong{color:var(--text);font-weight:650}.report-section ul,.report-section ol{padding-left:22px}.report-section li{margin-bottom:8px}.report-section li::marker{color:var(--accent)}.heading-link{font-size:14px;color:var(--dim);text-decoration:none;opacity:0;margin-left:10px;vertical-align:middle;font-family:var(--mono)}h2:hover .heading-link,h3:hover .heading-link,.heading-link:focus{opacity:1}
+code,kbd{font-family:var(--mono);font-size:.85em;overflow-wrap:anywhere}p code,li code,td code{color:#cdd6f4;background:#313244;border:1px solid #45475a;padding:.085em .25em;border-radius:0}code.hash{font-size:11px;word-break:break-all;line-height:1.65;padding:0;background:none;border:0;display:inline}.codewrap{position:relative;margin:22px 0 26px;border:1px solid var(--border);background:#11111b}.codewrap .code-top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding:7px 13px;color:var(--muted);font:11px var(--mono)}.codewrap button{font-size:10px;padding:2px 8px}pre{margin:0;overflow-x:auto;padding:17px;color:#cdd6f4;background:transparent;font-size:13px;line-height:1.65;tab-size:2}pre code{font-size:inherit;border:0;background:none;overflow-wrap:normal;padding:0;color:inherit}
+.table-scroll,.diagram-table{max-width:100%;overflow-x:auto;border:1px solid var(--border);margin:20px 0 24px}table{width:100%;border-collapse:collapse;min-width:450px;text-align:left;font-size:13px;line-height:1.52}th{padding:11px 13px;background:var(--panel);color:var(--accent);text-align:left;font:600 11px var(--mono);text-transform:uppercase;letter-spacing:.02em;border-bottom:1px solid var(--border)}td{padding:10px 13px;vertical-align:top;border-bottom:1px solid var(--border);border-right:1px solid #45475a}tr:last-child td{border-bottom:0}td:last-child{border-right:0}tr:nth-child(even) td{background:#ffffff02}tr:hover td{background:#cba6f709}
+.diagram{margin:28px 0 32px;padding:20px;border:1px solid #585b70;background:var(--surface);position:relative;min-width:0;max-width:100%}.fig-head{display:flex;justify-content:space-between;align-items:center;color:var(--accent);border-bottom:1px solid var(--border);padding-bottom:9px;margin-bottom:12px}.fig-head a{color:var(--muted);text-decoration:none}.diagram h3{font-size:24px;color:var(--text);letter-spacing:-.04em;line-height:1.19;margin:0 0 6px}.diagram p.fig-sub{font-size:13px;color:var(--muted);margin:0 0 19px}.fig-body{font-size:13px;line-height:1.5}.fig-body p{font-size:13px;margin:8px 0 0}.diagram figcaption{border-top:1px solid var(--border);padding-top:11px;margin-top:16px;color:var(--muted);font-size:11px;line-height:1.55}.diagram-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}.diagram-grid.architecture{grid-template-columns:1.1fr .9fr;align-items:start}.diagram-grid.triple{grid-template-columns:repeat(3,minmax(0,1fr))}.diagram-grid.five{grid-template-columns:repeat(5,minmax(0,1fr))}.dnode,.dpanel{border:1px solid var(--border);background:#1e1e2e;padding:12px;min-width:0}.dnode{border-left:3px solid var(--border)}.dnode.host{border-left-color:var(--host)}.dnode.wasm{border-left-color:var(--wasm)}.dnode.inner{border-left-color:var(--inner)}.dnode.output{border-left-color:var(--accent)}.node-head{display:flex;align-items:flex-start;justify-content:space-between;gap:6px;flex-wrap:wrap;line-height:1.4}.node-head strong{font-size:13px;color:var(--text)}.metric{font:11px var(--mono);color:var(--accent);white-space:nowrap}.node-body{color:var(--muted);font-size:12px;margin-top:5px;overflow-wrap:anywhere}.node-body:empty{display:none}.dpanel{margin:10px 0}.diagram-grid>.dpanel{margin:0}.dpanel h4,.field-group h4{font:600 12px var(--mono);color:var(--accent);margin:0 0 10px;line-height:1.5}.dpanel .diagram-table{margin:9px 0 0}.diagram-grid.architecture .diagram-table table{min-width:0}.dpanel table{font-size:11px}.dpanel td,.dpanel th{padding:8px}.chain{min-width:0}.diagram-table{margin:10px 0}.diagram-table table{min-width:0;font-size:12px}.diagram-table td,.diagram-table th{padding:8px 10px;overflow-wrap:anywhere}.diagram-table td code{font-size:11px}.diagram-detail{border:1px solid var(--border);margin:10px 0 0;background:#1e1e2e}.diagram-detail summary{font:600 12px/1.4 var(--mono)}.diagram-detail>div{padding:12px}
+.mem-scale{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--muted);margin:8px 0}.mem-track{height:38px;border:1px solid var(--border);position:relative;background:repeating-linear-gradient(90deg,#181825 0%,#181825 24.9%,#45475a 25%)}.mem-chunk{position:absolute;top:4px;bottom:4px;min-width:2px}.mem-chunk.inner,.region-dot.inner{background:var(--inner)}.mem-chunk.wasm,.region-dot.wasm{background:var(--wasm)}.mem-chunk.host,.region-dot.host{background:var(--host)}.mem-chunk.output,.region-dot.output{background:var(--accent)}.mem-rows{margin-top:10px;border-top:1px solid var(--border)}.mem-row{display:grid;grid-template-columns:9px 1fr auto;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--border)}.region-dot{height:9px;width:9px}.mem-row small{display:block;color:var(--muted)}.mem-row code{color:var(--accent);font-size:11px;white-space:nowrap}
+.byte-grid{display:grid;gap:1px;background:var(--border);border:1px solid var(--border)}.byte-grid.four{grid-template-columns:repeat(4,minmax(0,1fr))}.byte{padding:10px;background:#181825;min-width:0;overflow-wrap:anywhere}.byte small{display:block;color:var(--muted);font:10px var(--mono)}.byte strong{display:block;font-size:11px;margin-top:3px}.byte.output{background:#443453}.byte.wasm{background:#263f43}.byte.inner{background:#35334d}
+.search-label{display:block;color:var(--muted);font:11px var(--mono);margin:18px 0 7px}input[type=search]{border:1px solid var(--border);background:#11111b;color:var(--text);padding:10px 12px;width:100%;border-radius:0}.field-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}.field-group{border:1px solid var(--border);padding:10px;min-width:0;background:#1e1e2e}.field-row{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--border);font-size:11px;overflow-wrap:anywhere}.field-row code{font-size:10px;color:var(--accent);white-space:nowrap}.field-row span{overflow-wrap:anywhere}.descriptor-list{margin:12px 0}.descriptor-row{display:flex;align-items:stretch;border-top:1px solid var(--border);gap:12px;padding:9px 0}.descriptor-letter{display:grid;place-items:center;min-width:30px;background:#443453;color:var(--accent);font:600 16px var(--mono);border:1px solid #6c5184}.descriptor-row code{overflow-wrap:anywhere;color:var(--text);font-size:12px;padding:5px 0;min-width:0}
+.envelope{display:flex;gap:2px;min-height:63px;width:100%;margin:10px 0}.env-seg{display:flex;flex-direction:column;align-items:flex-start;padding:9px;background:#443453;border-top:3px solid var(--accent);min-width:0;overflow:hidden}.env-seg.host{background:#28354f;border-color:var(--host)}.env-seg.wasm{background:#263f43;border-color:var(--wasm)}.env-seg.inner{background:#35334d;border-color:var(--inner)}.env-seg strong{font-size:11px;white-space:nowrap}.env-seg small{font:10px var(--mono);color:var(--muted);white-space:nowrap}.envelope:not(.real-scale) .env-seg{min-width:64px}.real-scale{min-height:12px;height:12px;gap:0}.real-scale .env-seg{padding:0;border-width:1px}.scale-caption{font:10px var(--mono);color:var(--muted)}.proof-list{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 20px;margin:0;padding-left:22px!important}.proof-list li{font-size:12px;margin:0!important;padding:5px}
+.chart-key{display:flex;flex-wrap:wrap;gap:16px;color:var(--muted);font:11px var(--mono)}.legend-swatch{display:inline-block;width:9px;height:9px;margin-right:6px}.actions{background:var(--wasm)}.asks{background:var(--accent)}.bars{margin:14px 0}.bar-row{display:grid;grid-template-columns:105px 1fr;gap:10px;align-items:center;border-bottom:1px solid var(--border);padding:8px 0}.bar-row strong{font:11px var(--mono)}.bar-pair{display:grid;gap:4px}.bar-track{height:15px;background:#11111b;border:1px solid #45475a;position:relative;display:flex;align-items:center;min-width:0;padding-right:28px;overflow:hidden}.bar-track span{display:block;height:100%}.bar-track b{position:absolute;right:4px;font:10px var(--mono);color:var(--text)}.coverage>div{display:grid;grid-template-columns:90px 1fr 62px;align-items:center;gap:10px;margin:9px 0}.coverage strong,.coverage code{font:11px var(--mono)}.coverage-track{height:13px;border:1px solid var(--border);background:#11111b}.coverage-track span{display:block;height:100%;background:var(--accent)}[hidden]{display:none!important}
+footer{padding:24px 0;color:var(--muted);font:11px/1.7 var(--mono);display:flex;justify-content:space-between;gap:14px}.backtop{color:var(--accent)}.reading-line{max-width:100%}
+@media(min-width:1320px){.shell{gap:60px;grid-template-columns:246px minmax(0,1fr)}}
+@media(max-width:990px){.shell{grid-template-columns:185px minmax(0,1fr);gap:24px;padding:0 20px}.sidebar{padding-right:9px}.top-inner{padding:0 20px}.diagram-grid.architecture{grid-template-columns:1fr}.top-actions .repo-link{display:none}}
+@media(max-width:760px){.shell{display:block;padding:0 17px}.sidebar{display:none}article{padding-bottom:30px}.top-inner{height:53px;padding:0 17px}.brand{font-size:12px}.top-actions a,.top-actions button{font-size:10px;padding:4px 8px}.mobile-toc{display:block;border:1px solid var(--border);margin:18px 0 0;padding:0;background:var(--surface)}.mobile-toc summary{padding:11px 13px;cursor:pointer;font:12px var(--mono);color:var(--accent)}.mobile-toc .toc-list{padding:4px 12px 12px}.mobile-toc .toc-list a{font-size:13px}.hero{padding:33px 0 26px}.hero h1{font-size:clamp(39px,8vw,65px)}.lead{font-size:18px}.hero-stats{grid-template-columns:repeat(2,1fr)}.hero-stat:nth-child(2){border-right:0}.hero-stat:nth-child(-n+2){border-bottom:1px solid var(--border)}.report-section{padding:29px 0 22px}.report-section h2{font-size:31px}body{font-size:15px}.diagram{padding:13px}.diagram h3{font-size:21px}.diagram-grid,.field-groups{grid-template-columns:1fr}.diagram-grid.triple{grid-template-columns:repeat(3,minmax(0,1fr))}.diagram-grid.five{grid-template-columns:repeat(2,minmax(0,1fr))}.diagram-grid.triple .dnode{padding:8px}.diagram-grid.triple .metric{font-size:11px}.mem-row{grid-template-columns:9px 1fr}.mem-row code{grid-column:2}.byte-grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}.envelope:not(.real-scale){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.envelope:not(.real-scale) .env-seg:nth-child(4){grid-column:span 2;grid-row:3}.envelope:not(.real-scale) .env-seg{min-width:0}.diagram-table{overflow:auto}.diagram-table table{min-width:350px}.bar-row{grid-template-columns:80px 1fr}.proof-list{grid-template-columns:1fr}.heading-link{opacity:1}.fig-sub{font-size:12px!important}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{body{background:white;color:#222;color-scheme:light}.topbar,.sidebar,.mobile-toc,.small-button,.shell{display:block;padding:0}.hero h1,.report-section h2,.report-section strong,.diagram h3,.node-head strong{color:#111}.report-section,.hero{border-color:#bbb}.diagram{break-inside:avoid;background:#eee;color:#222;border:1px solid #777}.dnode,.dpanel,.byte,.field-group,.diagram-detail{background:#eee;color:#222}.codewrap{background:#eee}.codewrap pre{color:#111}.diagram .fig-sub,.figcaption,.node-body{color:#333}.hero-stat strong,.eyebrow,.section-kicker{color:#8839ef}table th,table td{background:#eee!important;color:#222;border:1px solid #aaa}a{color:#5c2b92}}
+.chart-controls{display:flex;gap:4px;margin:0 0 13px}.chart-controls button{border:1px solid var(--border);padding:5px 9px;background:#181825;color:var(--muted);font:11px var(--mono)}.chart-controls button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:#3b3049}.diagram.only-actions .ask-track,.diagram.only-asks .action-track{display:none}
+@media(max-width:760px){.seq-row{grid-template-columns:22px 1fr;gap:6px}}
+
+/* Catppuccin Mocha: Mauve accent; Blue, Teal and Lavender mark runtime layers. */
+:root{--accent:#cba6f7;--text:#cdd6f4;--body:#bac2de;--bg:#1e1e2e;--surface:#181825;--panel:#313244;--border:#45475a;--muted:#a6adc8;--dim:#7f849c;--host:#89b4fa;--wasm:#94e2d5;--inner:#b4befe;--output:#cba6f7}
+body{background:var(--bg)}.topbar{background:#181825f7}.sidebar{border-right-color:#45475a}
+.diagram{border-color:#585b70}.fig-sub:empty{display:none}.diagram h3{margin-bottom:14px}.diagram h3:has(+.fig-sub){margin-bottom:5px}.diagram figcaption:empty{display:none}.diagram figcaption{font-size:12px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.scale-caption{margin-top:8px}
+code.hash{font-size:12px;line-height:1.55;word-break:break-all;user-select:all}
+
+.diagram-detail summary{cursor:pointer;color:var(--muted);padding:12px 14px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}.diagram-detail summary::after{content:"+";font-weight:bold;color:var(--accent);font-size:18px}.diagram-detail[open] summary::after{content:"−"}.diagram-detail[open] summary{border-bottom:1px solid var(--border)}
+
+/* Linked inspection of byte regions, usable by pointer, keyboard or touch. */
+button.mem-chunk,button.mem-row,button.env-seg{cursor:pointer;font:inherit;color:var(--body);border-radius:0}
+button.mem-chunk{border:0;padding:0;transition:filter .12s,outline-color .12s}
+button.mem-row{width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--border);transition:background .12s}
+button.mem-row.is-active{background:rgba(203,166,247,.09)}
+button.mem-row.is-active strong{color:var(--accent)}
+button.env-seg{border:0;border-top:3px solid var(--accent);text-align:left;transition:filter .12s}
+button.mem-chunk.is-active,button.env-seg.is-active{outline:2px solid var(--accent);outline-offset:2px;filter:brightness(1.22);z-index:2}
+button.env-seg.host{border-color:var(--host)}
+button.env-seg.wasm{border-color:var(--wasm)}
+button.env-seg.inner{border-color:var(--inner)}
+.real-scale button.env-seg{border-width:1px}
+.inspect-detail{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:68px;border-left:2px solid var(--accent);background:rgba(203,166,247,.045);padding:10px 12px;margin:12px 0}
+.inspect-detail strong{display:block;color:var(--accent);font-size:13px}
+.inspect-detail span{display:block;font-size:12px;color:var(--muted)}
+.inspect-values{text-align:right;flex-shrink:0}
+.inspect-values code{font-size:11px;color:var(--accent)}
+.inspect-values small{display:block;color:var(--muted);font:10px var(--mono)}
+[data-inspect-key]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:480px){.inspect-detail{flex-wrap:wrap}.inspect-values{text-align:left}}
+/* Pandoc token classes, mapped to Catppuccin Mocha. */
+.sourceCode .dt,.sourceCode .kw,.sourceCode .cf{color:#cba6f7}
+.sourceCode .st,.sourceCode .ss,.sourceCode .ch{color:#a6e3a1}
+.sourceCode .dv,.sourceCode .bn,.sourceCode .fl{color:#fab387}
+.sourceCode .co,.sourceCode .do,.sourceCode .an{color:#9399b2;font-style:italic}
+.sourceCode .fu,.sourceCode .ex{color:#89b4fa}
+.sourceCode .op,.sourceCode .sc{color:#89dceb}
+.sourceCode .at,.sourceCode .va{color:#f9e2af}
+.sourceCode .cn,.sourceCode .bu{color:#f38ba8}
+.sourceCode .er{color:#f38ba8}
+
+/* A continuous reading column and ordered, arrow-free diagrams. */
+article{width:100%;max-width:900px}
+.hero .intro-copy,.lead,.report-section>p,.report-section>ul,.report-section>ol{max-width:none}
+/* Each number is vertically centered on the block it describes.
+   The connecting rail passes continuously across transition rows. */
+.step-flow{list-style:none;display:grid;gap:9px;margin:0;padding:0!important;min-width:0}
+.step-flow>li{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:10px;align-items:stretch;margin:0!important;padding:0;max-width:none}
+.step-marker{grid-column:1;grid-row:1;position:relative;display:grid;place-items:center}
+.step-link{grid-column:1;grid-row:1;position:relative}
+.step-marker::before,.step-link::before{content:"";position:absolute;left:50%;width:1px;transform:translateX(-50%);background:var(--border);top:0;bottom:0}
+.step-marker::before{bottom:-9px}
+.step-flow>li:first-child .step-marker::before{top:50%}
+.step-flow>li:last-child .step-marker::before{bottom:50%}
+.step-flow>li:only-child .step-marker::before{display:none}
+.step-index{position:relative;z-index:1;display:grid;place-items:center;width:29px;height:29px;border:1px solid var(--border);background:var(--surface);color:var(--accent);font:11px var(--mono);font-variant-numeric:tabular-nums}
+.step-content{grid-column:2;grid-row:1;min-width:0}
+.step-content .dnode{min-width:0}
+.step-flow>.has-transition .step-marker,.step-flow>.has-transition .step-content{grid-row:2}
+.step-transition{grid-column:2;grid-row:1;font:11px/1.4 var(--mono);color:var(--muted);margin:0 0 5px!important}
+.inline-steps{display:flex;list-style:none;counter-reset:step;gap:6px;flex-wrap:wrap;margin:0;padding:0!important}
+.inline-steps li{counter-increment:step;display:flex;gap:6px;align-items:center;border:1px solid var(--border);background:var(--bg);padding:5px 8px;margin:0!important}
+.inline-steps li::before{content:counter(step,decimal-leading-zero);font:10px var(--mono);color:var(--accent)}
+.route-chart{display:grid;border:1px solid var(--border);margin-bottom:14px}
+.route-header,.route-row{display:grid;grid-template-columns:22px minmax(188px,.85fr) minmax(0,1.4fr);gap:12px;align-items:center;padding:10px}
+.route-header{font:11px var(--mono);color:var(--muted);background:var(--panel)}
+.route-row{border-top:1px solid var(--border)}
+.route-number{font:11px var(--mono);color:var(--accent)}
+.route-lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;text-align:center}
+.route-lanes>span{min-width:0;font:10px var(--mono)}
+.lane-cell{padding:5px 2px;border:1px solid var(--border);background:var(--bg);color:var(--dim)}
+.lane-cell.send{border-color:var(--accent);color:var(--accent);background:#cba6f710}
+.lane-cell.receive{border-color:var(--wasm);color:var(--wasm);background:#94e2d510}
+.lane-cell.relay{color:var(--text);border-style:dashed}
+.lane-cell.idle{border-color:transparent;background:transparent}
+.route-event{min-width:0;overflow-wrap:anywhere}
+.route-event small{display:block;font:10px var(--mono);color:var(--muted);margin-bottom:3px}
+.route-event strong{font-size:12px;font-weight:500}
+@media(max-width:620px){.route-row,.route-header{grid-template-columns:22px minmax(0,1fr);gap:6px}.route-header>span:last-child{display:none}.route-event{grid-column:2}.step-flow>li{column-gap:7px}}
+</style></head>
+<body><a class="skip" href="#report">Skip to report</a><header class="topbar"><div class="top-inner"><a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>umber-finch / report</a><div class="top-actions"><a class="repo-link" href="https://github.com/voidlet/umber-finch">Repository</a><a href="#contents">Contents</a></div></div><div id="progress" aria-hidden="true"></div></header>
+<div class="shell" id="top"><aside class="sidebar"><nav aria-label="Table of contents" id="contents"><div class="toc-title">Contents</div><ol class="toc-list"><li><a href="#original-discovery"><span class="toc-num">01</span><span>Original discovery</span></a></li><li><a href="#encrypted-webassembly-architecture"><span class="toc-num">02</span><span>Encrypted WebAssembly architecture</span></a></li><li><a href="#nested-bytecode-interpreter"><span class="toc-num">03</span><span>Nested bytecode interpreter</span></a></li><li><a href="#instruction-set-and-opcode-encoding"><span class="toc-num">04</span><span>Instruction set and opcode encoding</span></a></li><li><a href="#application-logic"><span class="toc-num">05</span><span>Application logic</span></a></li><li><a href="#signature-tables"><span class="toc-num">06</span><span>Signature tables</span></a></li><li><a href="#regex-engine"><span class="toc-num">07</span><span>Regex engine</span></a></li><li><a href="#host-communication"><span class="toc-num">08</span><span>Host communication</span></a></li><li><a href="#cryptography-and-report-generation"><span class="toc-num">09</span><span>Cryptography and report generation</span></a></li><li><a href="#native-addon-and-umberfinchstep"><span class="toc-num">10</span><span>Native addon and <code>umberFinchStep</code></span></a></li><li><a href="#remaining-questions"><span class="toc-num">11</span><span>Remaining questions</span></a></li><li><a href="#appendix-a-evidence-glossary-references"><span class="toc-num">12</span><span>Appendix A: evidence, glossary, references</span></a></li><li><a href="#research-at-a-glance"><span class="toc-num">13</span><span>Research at a glance</span></a></li><li><a href="#reproducing-the-analysis"><span class="toc-num">14</span><span>Reproducing the analysis</span></a></li></ol></nav><div class="side-meta">Windows x64<br>20.3155.1 / 19.39161.4<br><a href="#remaining-questions">Limitations</a></div></aside><article id="report"><header class="hero"><div class="eyebrow">Reverse engineering / technical report</div><h1><span>umber-finch:</span> what Claude Desktop sees, and how it asks</h1><div class="byline"><span>By <strong>voidlet</strong></span><span>Versions <strong>20.3155.1 / 19.39161.4</strong></span></div><p class="lead">Claude Desktop shipped an encrypted, 255 KB device-check payload. When the client receives a key from Anthropic’s server, it can decrypt the payload into a WebAssembly module. But the WebAssembly is not the device-check program itself. It contains a custom virtual machine, which decodes and executes another layer of bytecode.</p>
+<div class="hero-stats"><div class="hero-stat"><strong>680</strong><span>Inner functions</span></div><div class="hero-stat"><strong>78</strong><span>Opcode encodings</span></div><div class="hero-stat"><strong>185</strong><span>Field IDs</span></div><div class="hero-stat"><strong>8,291 B</strong><span>Fixture envelope</span></div></div><div class="intro-copy"><p>That inner program collects a machine fingerprint through native host calls, builds an authenticated report, and sits alongside a hardware-attestation path that reaches the TPM. We wanted to understand the code inside the interpreter, not just observe the encrypted requests and responses.</p>
+<p>This research was conducted primarily by AI agents under human direction. We are independent of Anthropic and have no access to its server-side code.</p>
+<p>The initial discovery belongs to <a href="https://github.com/LiteLoaderCC/claude-risk-control-report/tree/384a163e">LiteLoaderCC</a>, which documented the <code>POST /api/organizations/{org}/device_check_token</code> traffic, the encrypted <code>umber-finch.bin</code>, the <code>grant</code> key, the container layout, the decrypted descriptor and <code>program.wasm</code>, and an offline execution harness (commit 384a163e, AGPL-3.0 plus No-Claude Addendum). Our starting decompiled listing came from <a href="https://github.com/66hh/UmberDecompiler/tree/b3d906a2">66hh's UmberDecompiler</a>, a pipeline that translates inner-VM bytecode into QuickJS bytecode and then JavaScript (commit b3d906a2, MIT plus No-Claude License). Anthropic's original source code is unavailable. Function and variable names introduced by the decompilation are descriptive reconstructions, not original vendor names.</p>
+<p>The <a href="https://github.com/voidlet/umber-finch">companion repository</a> contains the supporting analysis and reproducibility materials. <a href="#appendix-a-evidence-glossary-references">Appendix A</a> lists the artifact fingerprints.</p>
+<p>This analysis covers Claude Desktop 20.3155.1 (Windows x64, distributed as <code>Claude.msix</code>) and, where it differs, 19.39161.4. LiteLoaderCC reported on 28 December 2026 that 20.3155.2 no longer contained <code>umber-finch</code>.</p>
+</div><details class="mobile-toc" id="contents-mobile"><summary>Table of contents</summary><nav aria-label="Mobile table of contents"><ol class="toc-list"><li><a href="#original-discovery"><span class="toc-num">01</span><span>Original discovery</span></a></li><li><a href="#encrypted-webassembly-architecture"><span class="toc-num">02</span><span>Encrypted WebAssembly architecture</span></a></li><li><a href="#nested-bytecode-interpreter"><span class="toc-num">03</span><span>Nested bytecode interpreter</span></a></li><li><a href="#instruction-set-and-opcode-encoding"><span class="toc-num">04</span><span>Instruction set and opcode encoding</span></a></li><li><a href="#application-logic"><span class="toc-num">05</span><span>Application logic</span></a></li><li><a href="#signature-tables"><span class="toc-num">06</span><span>Signature tables</span></a></li><li><a href="#regex-engine"><span class="toc-num">07</span><span>Regex engine</span></a></li><li><a href="#host-communication"><span class="toc-num">08</span><span>Host communication</span></a></li><li><a href="#cryptography-and-report-generation"><span class="toc-num">09</span><span>Cryptography and report generation</span></a></li><li><a href="#native-addon-and-umberfinchstep"><span class="toc-num">10</span><span>Native addon and <code>umberFinchStep</code></span></a></li><li><a href="#remaining-questions"><span class="toc-num">11</span><span>Remaining questions</span></a></li><li><a href="#appendix-a-evidence-glossary-references"><span class="toc-num">12</span><span>Appendix A: evidence, glossary, references</span></a></li><li><a href="#research-at-a-glance"><span class="toc-num">13</span><span>Research at a glance</span></a></li><li><a href="#reproducing-the-analysis"><span class="toc-num">14</span><span>Reproducing the analysis</span></a></li></ol></nav></details></header>
+<section class="report-section" id="original-discovery" aria-labelledby="original-discovery-title"><h2 id="original-discovery-title">Original discovery<a class="heading-link" href="#original-discovery" aria-label="Link to section">#</a></h2><p>Late on 25 December 2026, a Claude Desktop installation on Windows had just signed in. A network capture recorded the following request:</p>
+<div class="codewrap"><div class="code-top"><span></span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>POST /api/organizations/{org}/device_check_token
+HTTP 200</code></pre>
+</div><p>The request led to a file in the Windows installation: <code>resources/umber-finch.bin</code>. Its size was fixed for each of the two releases: 191,337 bytes in 19.39161.4 and 255,597 bytes in 20.3155.1. The worker and its network activity connected this encrypted file to the device-check endpoint.</p>
+<p>The server responded with 1,136 bytes of JSON. Its structure is more revealing than the endpoint name. Here is the captured response with the challenge, check list and grant redacted:</p>
+<div class="codewrap"><div class="code-top"><span>Device-check token response (redacted)</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><div class="sourceCode"><pre class="sourceCode json"><code class="sourceCode json"><span><span class="fu">{</span></span>
+<span>  <span class="dt">"c"</span><span class="fu">:</span> <span class="st">"&lt;64-character challenge&gt;"</span><span class="fu">,</span></span>
+<span>  <span class="dt">"v"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"&lt;26 requested check names&gt;"</span><span class="ot">]</span><span class="fu">,</span></span>
+<span>  <span class="dt">"u"</span><span class="fu">:</span> <span class="ot">[</span><span class="dv">1</span><span class="ot">]</span><span class="fu">,</span></span>
+<span>  <span class="dt">"g"</span><span class="fu">:</span> <span class="st">"&lt;894 base64url characters&gt;"</span></span>
+<span><span class="fu">}</span></span></code></pre></div>
+</div><p>The array <code>v</code> tells the wrapper which named getters to invoke in this build. This is a description of the observed code path, not a limit on what the client or a later payload might collect. The more significant field is <code>g</code>: decoding it yields a 670-byte grant, and the first 32 bytes are the AES-256-GCM key that opens the packaged payload. The decryption key is delivered by the server rather than shipped alongside the encrypted file.</p>
+<p>The blob contains several independently encrypted candidate blocks:</p>
+<div class="codewrap"><div class="code-top"><span></span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>u32_be(L) | nonce[12] | ciphertext[L-28] | tag[16]</code></pre>
+</div><p>The researchers tested the grant against the candidate blocks. Only block index 1 authenticated. Its decrypted plaintext has three consecutive parts:</p>
+<div class="codewrap"><div class="code-top"><span>Decrypted block 1 (20.3155.1)</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>   4 B   descriptor length (big-endian u32)
+ 814 B   descriptor.json
+61712 B  program.wasm
+-----------------------
+62530 B  total plaintext</code></pre>
+</div><p>The same captured grant also opened block 1 of the older 19.39161.4 file (62,265 bytes of plaintext). That reuse is worth noting: a grant may be issued for a particular request, but that does not show that the underlying payload key changes on every request.</p>
+<p>To find out what the decrypted module actually asked for, LiteLoaderCC rebuilt its host bridge. The harness loaded the original native <code>claude-native-binding.node</code> from 20.3155.1 and supplied <code>umberFinchAsk</code>, P-256 ECDH, random bytes and AES-256-CTR. It made 153 native <code>ask</code> queries with zero exceptions and produced a 136-field JSON report in memory. The process was <code>node.exe</code>, with placeholder inputs; its envelope remained 8,291 bytes even when the query results were fake.</p>
+<p>LiteLoaderCC also recorded, on 2026-12-28, that the next stable release, 20.3155.2, ships without <code>umber-finch</code>: after byte-searching the official macOS arm64 DMG (279,048,383 bytes) and the Windows x64 Squirrel installer (283,837,600 bytes, wrapping <code>AnthropicClaude-20.3155.2-full.nupkg</code>), neither package contains the payload.</p>
+<p>The same public artifacts form the basis of our analysis.</p>
+</section><section class="report-section" id="encrypted-webassembly-architecture" aria-labelledby="encrypted-webassembly-architecture-title"><h2 id="encrypted-webassembly-architecture-title">Encrypted WebAssembly architecture<a class="heading-link" href="#encrypted-webassembly-architecture" aria-label="Link to section">#</a></h2><p>WebAssembly is a runtime for low-level, portable instructions. A module can manipulate its own memory, but it asks the surrounding host to carry out operations it cannot perform internally. In Umber Finch, that host is the Electron worker. The descriptor is the contract between them: it names functions, defines value encodings and tells both sides where to find arguments and return values.</p>
+<p>Although there are no direct filesystem or network imports, the module can request work through the general host dispatcher and the objects exposed to it. The interesting question is therefore not how many imports it has, but what those imports can cause the host to do.</p>
+<p>The 61,712-byte module has 31 memory pages and 140 defined functions (indices 3 to 142). Instead of conventional function names, its interface is a set of short symbols. The decrypted descriptor maps these symbols to their roles. This is an excerpt of the actual 814-byte JSON, with the unrelated constants omitted:</p>
+<div class="codewrap"><div class="code-top"><span>descriptor.json (selected fields)</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><div class="sourceCode"><pre class="sourceCode json"><code class="sourceCode json"><span><span class="fu">{</span></span>
+<span>  <span class="dt">"kind"</span><span class="fu">:</span> <span class="st">"wasm"</span><span class="fu">,</span></span>
+<span>  <span class="dt">"c"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span>    <span class="dt">"OUT"</span><span class="fu">:</span> <span class="dv">288</span><span class="fu">,</span> <span class="dt">"A"</span><span class="fu">:</span> <span class="dv">304</span><span class="fu">,</span> <span class="dt">"C"</span><span class="fu">:</span> <span class="dv">672</span><span class="fu">,</span> <span class="dt">"B"</span><span class="fu">:</span> <span class="dv">1096</span><span class="fu">,</span> <span class="dt">"STAGE"</span><span class="fu">:</span> <span class="dv">1304</span><span class="fu">,</span></span>
+<span>    <span class="dt">"X_CALL"</span><span class="fu">:</span> <span class="dv">52</span><span class="fu">,</span> <span class="dt">"X_TRY"</span><span class="fu">:</span> <span class="dv">59</span><span class="fu">,</span> <span class="dt">"X_SET"</span><span class="fu">:</span> <span class="dv">62</span><span class="fu">,</span></span>
+<span>    <span class="dt">"T_HOST"</span><span class="fu">:</span> <span class="dv">65533</span><span class="fu">,</span> <span class="dt">"T_STRING"</span><span class="fu">:</span> <span class="dv">65534</span></span>
+<span>  <span class="fu">},</span></span>
+<span>  <span class="dt">"n"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span>    <span class="dt">"module"</span><span class="fu">:</span> <span class="st">"ok"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"memory"</span><span class="fu">:</span> <span class="st">"Ay"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"hostAct"</span><span class="fu">:</span> <span class="st">"KS"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"hostGrew"</span><span class="fu">:</span> <span class="st">"Ef"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"hostRaise"</span><span class="fu">:</span> <span class="st">"el"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"receive"</span><span class="fu">:</span> <span class="st">"Le"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"enter"</span><span class="fu">:</span> <span class="st">"vl"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"attempt"</span><span class="fu">:</span> <span class="st">"q"</span><span class="fu">,</span></span>
+<span>    <span class="dt">"unpack"</span><span class="fu">:</span> <span class="st">"xp"</span></span>
+<span>  <span class="fu">}</span></span>
+<span><span class="fu">}</span></span></code></pre></div>
+</div><p>The three imports are provided by the host under module <code>ok</code>; the five exports can be called by the worker. The module also contains two unusual data segments: a 288-byte obfuscated SHA-256 constant table at 2424 and a 33,057-byte packed stream at 165376.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Direction</th>
+<th>Symbol</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Import</td>
+<td><code>Ef</code></td>
+<td>Refresh host views after WASM memory growth</td>
+</tr>
+<tr class="even">
+<td>Import</td>
+<td><code>el</code></td>
+<td>Raise a JavaScript error and unwind WASM</td>
+</tr>
+<tr class="odd">
+<td>Import</td>
+<td><code>KS(actionId, raw1, raw2)</code></td>
+<td>Dispatch a host action; 0 = success, 1 = exception</td>
+</tr>
+<tr class="even">
+<td>Export</td>
+<td><code>Ay</code></td>
+<td>Linear memory 0</td>
+</tr>
+<tr class="odd">
+<td>Export</td>
+<td><code>xp</code> (func 12)</td>
+<td>Unpack the inner program</td>
+</tr>
+<tr class="even">
+<td>Export</td>
+<td><code>Le</code> (func 125)</td>
+<td>Allocate text, bytes or arrays; rejects lengths above 8 MiB</td>
+</tr>
+<tr class="odd">
+<td>Export</td>
+<td><code>vl</code> (func 86)</td>
+<td>Entry trampoline</td>
+</tr>
+<tr class="even">
+<td>Export</td>
+<td><code>q</code> (func 4)</td>
+<td>Reentry for <code>X_TRY</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>WASM also contains a 47-entry <code>funcref</code> table. The inner bytecode refers to 42 entries; the rest are unused in the decoded program.</p>
+<figure class="diagram" id="figure-01"><div class="fig-head"><span>FIG. 01</span><a href="#figure-01" aria-label="Link to figure 1">#</a></div><h3>From desktop to report</h3><p class="fig-sub">20.3155.1</p><div class="fig-body"><div class="diagram-grid architecture"><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode host"><div class="node-head"><strong>Claude Desktop</strong><span class="metric">HOST</span></div><div class="node-body">Electron worker / native binding</div></div></div></li><li class="has-transition"><span class="step-link" aria-hidden="true"></span><p class="step-transition">Worker decrypts using server grant</p><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode host"><div class="node-head"><strong>Encrypted container</strong><span class="metric">255,597 B</span></div><div class="node-body"><code>umber-finch.bin</code> / AES-256-GCM</div></div></div></li><li class="has-transition"><span class="step-link" aria-hidden="true"></span><p class="step-transition">Authenticated block 1</p><div class="step-marker"><span class="step-index" aria-hidden="true">03</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Descriptor + WebAssembly</strong><span class="metric">140 functions</span></div><div class="node-body">814 B JSON descriptor / 61,712 B module</div></div></div></li><li class="has-transition"><span class="step-link" aria-hidden="true"></span><p class="step-transition">Instantiate descriptor ABI</p><div class="step-marker"><span class="step-index" aria-hidden="true">04</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Outer WASM</strong><span class="metric">3 imports</span></div><div class="node-body"><code>KS</code> / <code>Ef</code> / <code>el</code> / 5 exports</div></div></div></li><li class="has-transition"><span class="step-link" aria-hidden="true"></span><p class="step-transition">xp() returns 0, then 444984</p><div class="step-marker"><span class="step-index" aria-hidden="true">05</span></div><div class="step-content"><div class="dnode inner"><div class="node-head"><strong>Inner bytecode VM</strong><span class="metric">680 functions</span></div><div class="node-body">Unpacked memory / 1,398 strings / 78 valid opcode encodings</div></div></div></li><li class="has-transition"><span class="step-link" aria-hidden="true"></span><p class="step-transition">assembleReportEnvelope</p><div class="step-marker"><span class="step-index" aria-hidden="true">06</span></div><div class="step-content"><div class="dnode output"><div class="node-head"><strong>Report envelope</strong><span class="metric">8,291 B</span></div><div class="node-body">1,692 B JSON / 65 B seal / 16 B IV / 16 B MAC</div></div></div></li></ol><div class="dpanel"><h4>Boundary crossings</h4><div class="diagram-table"><table><thead><tr><th>Operation</th><th>Result</th></tr></thead><tbody><tr><td><code>grant[0:32]</code></td><td>AES-256-GCM key</td></tr><tr><td><code>xp() twice</code></td><td>0, then 444984</td></tr><tr><td><code>vl(handle, 0)</code></td><td>Kind-5 closure / entry function</td></tr><tr><td>Six arguments</td><td>Field IDs, challenge, r0, key material, cryptoCtx, probeCtx</td></tr><tr><td><code>report[0:2] || a() || report[2:]</code></td><td>Wire formatting</td></tr></tbody></table></div></div></div></div></figure>
+
+<p>The worker uses <code>Ay.buffer</code> for a typed view of linear memory. It instantiates the module with <code>{ok:{KS,Ef,el}}</code>, loops on <code>exports.xp()</code> to obtain a handle, and invokes <code>k(I,0)</code>. That calls <code>exports.vl(handle,0)</code> and reads the result at <code>OUT</code>.</p>
+<p>The result is a function, not a completed report. The worker invokes it with six arguments, schematically:</p>
+<div class="codewrap"><div class="code-top"><span>Inner entry point (schematic)</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><div class="sourceCode"><pre class="sourceCode javascript"><code class="sourceCode javascript"><span><span class="fu">entry</span>(</span>
+<span>  fieldIds<span class="op">,</span>     <span class="co">// Eight-hex field IDs from the grant</span></span>
+<span>  challenge<span class="op">,</span></span>
+<span>  r0<span class="op">,</span>           <span class="co">// Report version byte</span></span>
+<span>  i<span class="op">,</span>            <span class="co">// Key material</span></span>
+<span>  cryptoCtx<span class="op">,</span></span>
+<span>  probeCtx</span>
+<span>)<span class="op">;</span></span></code></pre></div>
+</div><p>This is the interface between the decoded application and its surroundings. The two context objects are how it reaches cryptography and native probes.</p>
+</section><section class="report-section" id="nested-bytecode-interpreter" aria-labelledby="nested-bytecode-interpreter-title"><h2 id="nested-bytecode-interpreter-title">Nested bytecode interpreter<a class="heading-link" href="#nested-bytecode-interpreter" aria-label="Link to section">#</a></h2><p>Converting the module to WebAssembly text reveals the outer runtime, not the inner application. The clue is its 33,057-byte high-entropy data segment. The export <code>xp</code> is the first place to look: its role in the descriptor is “unpack.”</p>
+<p>We called <code>xp</code> twice without supplying a functioning device-query host. The first call returned 0, the second returned 444984 (<code>0x6ca38</code>), and neither made any host import calls. That second value is an address in linear memory. After applying the position-dependent XOR mask, the 2,031,616-byte (31-page) snapshot contains a string pool and 680 function records. The packed segment is not native machine code; it is a program for another instruction set.</p>
+<p>The outer code unpacks the image in two stages. It is helpful to view the two calls as a state machine rather than a single decompression routine.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Call</th>
+<th>WASM functions</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>First <code>xp</code> (func 12; <code>g5 == 165376</code>)</td>
+<td><code>f107</code> stage-1 decompressor, <code>f37</code> bit reader, FSE decoder <code>f39</code> / <code>f55</code>, dictionary builder <code>f113</code></td>
+<td>Intermediate stream at 84752..157008; return 0</td>
+</tr>
+<tr class="even">
+<td>Second <code>xp</code></td>
+<td><code>f121</code> builds pool and pointer tables; <code>f129(0,0)</code> creates root closure</td>
+<td>Low 32 bits of kind-5 root closure at 444984</td>
+</tr>
+</tbody>
+</table>
+</div><p>The first stage uses an LCG bit reader: <code>state = state*1664525 + 1013904223</code>, seeded with <code>0x99C7CA55</code>.</p>
+<p>The unpacked image is not just a contiguous sequence of instructions. It also contains strings, pointer tables, stack space and runtime state. Select a region in the memory map to see its address range.</p>
+<figure class="diagram" id="figure-02"><div class="fig-head"><span>FIG. 02</span><a href="#figure-02" aria-label="Link to figure 2">#</a></div><h3>Linear memory after unpack</h3><p class="fig-sub">2,031,616 bytes (31 WASM pages). First 512 KiB shown; range ends are exclusive.</p><div class="fig-body"><div data-inspect-group><div class="mem-scale"><span>0</span><span>128 KiB</span><span>256 KiB</span><span>384 KiB</span><span>512 KiB</span></div><div class="mem-track"><button type="button" class="mem-chunk inner" style="left:2.66571%;width:6.27422%" data-inspect-key="0" data-name="String pool" data-range="13,976..46,871" data-size="32,895 B" data-description="1,398 strings; position-masked" aria-pressed="false" aria-label="String pool: 13,976..46,871"></button><button type="button" class="mem-chunk inner" style="left:8.93993%;width:7.21607%" data-inspect-key="1" data-name="Function records" data-range="46,871..84,704" data-size="37,833 B" data-description="680 records; four-byte headers + bytecode" aria-pressed="false" aria-label="Function records: 46,871..84,704"></button><button type="button" class="mem-chunk wasm" style="left:16.16516%;width:13.78174%" data-inspect-key="2" data-name="Stage-1 scratch" data-range="84,752..157,008" data-size="72,256 B" data-description="Unpack intermediate stream" aria-pressed="false" aria-label="Stage-1 scratch: 84,752..157,008"></button><button type="button" class="mem-chunk wasm" style="left:29.94690%;width:1.58615%" data-inspect-key="3" data-name="Pointer table" data-range="157,008..165,324" data-size="8,316 B" data-description="1,398 + 680 + sentinel" aria-pressed="false" aria-label="Pointer table: 157,008..165,324"></button><button type="button" class="mem-chunk host" style="left:40.98511%;width:12.50000%" data-inspect-key="4" data-name="VM stack" data-range="214,880..280,416" data-size="65,536 B" data-description="Operand stack" aria-pressed="false" aria-label="VM stack: 214,880..280,416"></button><button type="button" class="mem-chunk host" style="left:79.27704%;width:0.51727%" data-inspect-key="5" data-name="Globals" data-range="415,640..418,352" data-size="2,712 B" data-description="339 × i64; references g[0..335]" aria-pressed="false" aria-label="Globals: 415,640..418,352"></button><button type="button" class="mem-chunk output" style="left:84.87396%;width:0.25000%" data-inspect-key="6" data-name="Heap / root closure" data-range="444,984..445,032" data-size="48 B" data-description="Kind-5 closure; bump heap begins at 445032" aria-pressed="false" aria-label="Heap / root closure: 444,984..445,032"></button></div><div class="inspect-detail" aria-live="polite"><div><strong data-inspect-name>String pool</strong><span data-inspect-description>1,398 strings; position-masked</span></div><div class="inspect-values"><code data-inspect-range>13,976..46,871</code><small data-inspect-size>32,895 B</small></div></div><div class="mem-rows"><button type="button" class="mem-row" data-inspect-key="0" data-name="String pool" data-range="13,976..46,871" data-size="32,895 B" data-description="1,398 strings; position-masked" aria-pressed="false" aria-label="String pool: 13,976..46,871"><span class="region-dot inner"></span><span><strong>String pool</strong><small>1,398 strings; position-masked</small></span><code>13,976..46,871</code></button><button type="button" class="mem-row" data-inspect-key="1" data-name="Function records" data-range="46,871..84,704" data-size="37,833 B" data-description="680 records; four-byte headers + bytecode" aria-pressed="false" aria-label="Function records: 46,871..84,704"><span class="region-dot inner"></span><span><strong>Function records</strong><small>680 records; four-byte headers + bytecode</small></span><code>46,871..84,704</code></button><button type="button" class="mem-row" data-inspect-key="2" data-name="Stage-1 scratch" data-range="84,752..157,008" data-size="72,256 B" data-description="Unpack intermediate stream" aria-pressed="false" aria-label="Stage-1 scratch: 84,752..157,008"><span class="region-dot wasm"></span><span><strong>Stage-1 scratch</strong><small>Unpack intermediate stream</small></span><code>84,752..157,008</code></button><button type="button" class="mem-row" data-inspect-key="3" data-name="Pointer table" data-range="157,008..165,324" data-size="8,316 B" data-description="1,398 + 680 + sentinel" aria-pressed="false" aria-label="Pointer table: 157,008..165,324"><span class="region-dot wasm"></span><span><strong>Pointer table</strong><small>1,398 + 680 + sentinel</small></span><code>157,008..165,324</code></button><button type="button" class="mem-row" data-inspect-key="4" data-name="VM stack" data-range="214,880..280,416" data-size="65,536 B" data-description="Operand stack" aria-pressed="false" aria-label="VM stack: 214,880..280,416"><span class="region-dot host"></span><span><strong>VM stack</strong><small>Operand stack</small></span><code>214,880..280,416</code></button><button type="button" class="mem-row" data-inspect-key="5" data-name="Globals" data-range="415,640..418,352" data-size="2,712 B" data-description="339 × i64; references g[0..335]" aria-pressed="false" aria-label="Globals: 415,640..418,352"><span class="region-dot host"></span><span><strong>Globals</strong><small>339 × i64; references g[0..335]</small></span><code>415,640..418,352</code></button><button type="button" class="mem-row" data-inspect-key="6" data-name="Heap / root closure" data-range="444,984..445,032" data-size="48 B" data-description="Kind-5 closure; bump heap begins at 445032" aria-pressed="false" aria-label="Heap / root closure: 444,984..445,032"><span class="region-dot output"></span><span><strong>Heap / root closure</strong><small>Kind-5 closure; bump heap begins at 445032</small></span><code>444,984..445,032</code></button></div></div><div class="dpanel"><h4>Function records</h4><code>pointer[1398+f] to pointer[1398+f+1]</code><p>Each pointer is a little-endian u32 offset. Frame size: <code>32 + 8 × (numSlots + reserve)</code></p></div></div></figure>
+
+<p>The pointer table acts as an index. To find function <code>f</code>, the interpreter reads the two little-endian u32 entries at <code>pointer[1398+f]</code> and <code>pointer[1398+f+1]</code>. These determine the bounds of its record. Func 8 reads four header bytes before the first instruction:</p>
+<div class="codewrap"><div class="code-top"><span>Function record</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>+0  numParams    u8
++1  numSlots     u8
++2  reserve      u8
++3  flags        u8
++4  encoded bytecode...</code></pre>
+</div><p>Frame size is <code>32 + 8*(numSlots+reserve)</code>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th style="text-align: right;">byte</th>
+<th>meaning</th>
+<th>observed range</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;"><code>numParams</code></td>
+<td>arguments copied into slots 4 onward; rest become <code>UNDEF</code></td>
+<td>0..7</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>numSlots</code></td>
+<td>initialized parameter/local slots</td>
+<td>0..23</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;"><code>reserve</code></td>
+<td>extra operand-stack slots</td>
+<td>1..148 (max at f72)</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;"><code>flags</code></td>
+<td>bit 1 rest params (8 functions); bit 2 exception entry (7 functions); bit 0 never set</td>
+<td>0, 2, 4, 6</td>
+</tr>
+</tbody>
+</table>
+</div><p>The pool bytes and the function headers/bytecode use the same position mask: <code>D(p) = mem[p] ^ ((((p ^ 0xE3EAD169) * 0xBEADC899) &gt;&gt; 24) &amp; 0xff)</code>, with u32 multiplication and the top byte taken. The constants <code>0xE3EAD169</code> and <code>0xBEADC899</code> (written in the WAT as signed decimal <code>-471150231</code> and <code>-1095907175</code>) appear in func 68's opcode fetch and func 8's header decode. A second mask, seeded <code>0x99C7CA55</code>, covers the stage-1 scratch domain. String bytes decode as UTF-16 code units: a plain byte is one unit, <code>0xFF</code> plus two bytes is a little-endian 16-bit unit.</p>
+<p>The important distinction is that this inner mask is not the server-provided AES key. The constants are present in the interpreter itself. Byte position changes the mask, so identical plaintext bytes can look different in the image, but the decoder can be reconstructed from the outer WASM.</p>
+<p>The unpack harness imports only <code>node:fs</code> and <code>node:crypto</code>, supplies a plain shim <code>{ok:{KS:()=&gt;{calls++;return 0}, Ef:()=&gt;{}, el:()=&gt;{throw}}}</code>, and calls <code>xp</code> twice; its <code>hostCalls</code> stays 0. Our decoder reads that snapshot and emits 1,398 strings, 680 headers and 14,122 instructions over 35,113 bytecode bytes. The derived closure map records 679 <code>MAKE_CLOSURE</code> sites that create <code>f1..f679</code>, all reachable from <code>f0</code>. 66hh reported the same counts. A separate handler check confirms 78 of 78 valid opcode encodings against the WAT, with 0 misaligned functions and 0 invalid opcodes. The older 19.39161.4 image has the same shape with 1,392 strings, 680 functions, 14,092 instructions and a pointer table at <code>156048</code>.</p>
+<h3 id="values-and-objects">Values and objects</h3>
+<p>An interpreter has to represent the values its program manipulates. Here, every value occupies eight little-endian bytes. The high 16 bits act as a type tag, allowing the same slot to hold a number, an object pointer or a reference to a host-side value. Any 64-bit word below <code>0xFFF9000000000000</code> is a raw IEEE-754 double. The <code>T_OBJECT</code> tag carries a memory offset in its low 32 bits. <code>T_STRING</code> points to a UTF-16 buffer in linear memory. <code>T_LONG</code> refers to a host string; <code>T_HOST</code> carries a host reference and its subtype in bits 32 to 35.</p>
+<p>Objects occupy at least 48 bytes, beginning with a common 28-byte header. A closure is an object of kind 5; its additional fields identify the function and its environment. The observed kinds are bytes (1), <code>Map</code> (2), plain object (3), <code>Array</code> (4), function/closure (5), promise record (6), regex (7), <code>Error</code> (8), <code>Set</code> (9), and the <code>String</code> wrapper prototype slot (10). A closure puts its inner function index or native table slot at +28, an environment pointer at +32, and a builtin flag at +36.</p>
+<figure class="diagram" id="figure-03"><div class="fig-head"><span>FIG. 03</span><a href="#figure-03" aria-label="Link to figure 3">#</a></div><h3>Tagged values and object headers</h3><div class="fig-body"><div class="dpanel"><h4>Value word / 64 bits</h4><div class="byte-grid four"><div class="byte wasm"><small>bits 0–15</small><strong>payload low</strong></div><div class="byte wasm"><small>16–31</small><strong>payload</strong></div><div class="byte wasm"><small>32–47</small><strong>payload</strong></div><div class="byte output"><small>48–63</small><strong>tag</strong></div></div><p>Below <code>0xFFF9000000000000</code> the word is a raw IEEE-754 double.</p><div class="diagram-table"><table><thead><tr><th>Tag</th><th>Representation</th></tr></thead><tbody><tr><td>0xFFF9</td><td>T_UNDEFINED</td></tr><tr><td>0xFFFA</td><td>T_NULL</td></tr><tr><td>0xFFFB</td><td>T_OBJECT</td></tr><tr><td>0xFFFC</td><td>T_LONG</td></tr><tr><td>0xFFFD</td><td>T_HOST</td></tr><tr><td>0xFFFE</td><td>T_STRING</td></tr><tr><td>0xFFFF</td><td>T_BOOL</td></tr></tbody></table></div></div><div class="dpanel"><h4>Object / at least 48 bytes</h4><div class="byte-grid four"><div class="byte inner"><small>+0</small><strong>kind</strong></div><div class="byte inner"><small>+4</small><strong>prototype</strong></div><div class="byte inner"><small>+8</small><strong>props pointer</strong></div><div class="byte inner"><small>+12</small><strong>count</strong></div><div class="byte inner"><small>+16</small><strong>capacity</strong></div><div class="byte inner"><small>+20</small><strong>host ref</strong></div><div class="byte inner"><small>+24</small><strong>callable / global</strong></div><div class="byte output"><small>+28</small><strong>kind data</strong></div></div><p>Observed kinds: bytes (1), Map (2), object (3), Array (4), closure (5), promise (6), regex (7), Error (8), Set (9), String prototype (10).</p><details class="diagram-detail" open><summary>Closure-specific fields</summary><div><div class="diagram-table"><table><thead><tr><th>Offset</th><th>Meaning</th></tr></thead><tbody><tr><td>+28</td><td>Function index or native table slot</td></tr><tr><td>+32</td><td>Environment pointer</td></tr><tr><td>+36</td><td>Builtin flag</td></tr></tbody></table></div></div></details></div></div></figure>
+
+<h3 id="call-frames">Call frames</h3>
+<p>A function call needs space for its arguments, locals, temporary values and return state. <code>f8</code> (<code>callValue</code>) constructs a frame of <code>32 + 8*(numSlots + reserve)</code> bytes on the VM stack, bounded by <code>g1</code> at 214880 and the guard at 280416.</p>
+<div class="codewrap"><div class="code-top"><span>VM call frame (schematic)</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>offset   field
+     0   closure environment
+     8   this
+    16   live pc
+    20   try/catch resume pc
+    24   initial operand-stack pointer
+    28   initial operand-stack pointer
+    32   first parameter     (slot 4)
+   ...   remaining parameters and locals
+   ...   reserved operand-stack space</code></pre>
+</div><p>Slots 2 and 3 contain the reserved runtime state. Function-header flags select rest parameters (bit 1, 8 functions) or an exception loop (bit 2, 7 functions); bit 0 is not set in this image.</p>
+<p>For a callee other than a wasm closure, <code>callValue</code> sends <code>X_CALL</code> (52) to the host. A closure with the builtin flag calls through the table with <code>call_indirect</code>; an inner-VM closure decodes its metadata and enters dispatcher <code>f68</code>, or <code>f141</code> when the try flag is set.</p>
+</section><section class="report-section" id="instruction-set-and-opcode-encoding" aria-labelledby="instruction-set-and-opcode-encoding-title"><h2 id="instruction-set-and-opcode-encoding-title">Instruction set and opcode encoding<a class="heading-link" href="#instruction-set-and-opcode-encoding" aria-label="Link to section">#</a></h2><p>Once the image is unpacked, its function bodies still need decoding. The outer WASM contains the dispatcher in func 68. It reads one instruction byte, selects a handler, and executes that handler before fetching the next instruction. In <code>program.wat</code> this takes the form of 110 labelled constructs (88 <code>block</code>, 4 <code>loop</code>, 18 <code>if</code>), 83 deep at the dispatch, and a 96-entry <code>br_table</code>. The selected handler decodes its own operands.</p>
+<p>The encodings and counts below come from <code>program.wat</code>. Mnemonic names and stack effects describe the handlers’ apparent semantics.</p>
+<p>The dispatcher is wasm func 68, signature <code>(i32 frame, i32 resumeFlag) -&gt; i64</code>, with <code>pc</code> and <code>sp</code> in wasm locals. The fetch rule:</p>
+<div class="codewrap"><div class="code-top"><span></span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre><code>op = mem[pc] ^ ((((pc ^ 0xE3EAD169) * 0xBEADC899) &amp; 0xFFFFFFFF) &gt;&gt; 24)</code></pre>
+</div><p>The same position-dependent mask applies to operand bytes at their own addresses. A one-byte operand is <code>byte ^ salt</code>. A two-byte operand is assembled little-endian or big-endian as that opcode specifies, then XORed with a 16-bit salt. <code>PUSH_F64</code> is the exception: eight operand bytes, each XORed with 213, then read as a little-endian IEEE-754 double.</p>
+<p>There are two levels of obfuscation here. First, the byte is masked according to its address. Second, the handler interprets the recovered operand bytes with its own endianness and XOR salt. An ordinary WASM disassembler therefore reveals the implementation of the decoder, not the meaning of the encoded inner instruction stream.</p>
+<p>Of 95 numbered dispatch slots, 17 are invalid and all 17 share the same empty handler, which falls into <code>unreachable</code>. The other 78 slots are valid opcodes covering 66 mnemonics; 12 mnemonics appear under two encodings. Across the decoded bytecode, 77 of the 78 encodings occur; only the second <code>PUSH_NULL</code> encoding, opcode 38, never shows up.</p>
+<p>Some representative encodings:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th style="text-align: right;">opcode</th>
+<th>mnemonic</th>
+<th style="text-align: right;">operand bytes</th>
+<th>field decode</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">8</td>
+<td><code>CALL</code></td>
+<td style="text-align: right;">1</td>
+<td>1B LE xor <code>0x76</code></td>
+<td>call with <code>[this, fn, args...]</code> (opcode 25 is the other <code>CALL</code>, xor <code>0x30</code>)</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">10</td>
+<td><code>PUSH_STR</code></td>
+<td style="text-align: right;">2</td>
+<td>2B LE xor <code>0x2976</code></td>
+<td>push <code>str#idx</code> (opcode 12 is the BE twin, xor <code>0xaeb9</code>)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">26</td>
+<td><code>FOR_ITER</code></td>
+<td style="text-align: right;">4</td>
+<td>two 1B xor <code>0x0e</code>; 2B BE xor <code>0x240e</code></td>
+<td>loop iteration, target <code>pc+3 + u16</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">57</td>
+<td><code>PUSH_I16</code></td>
+<td style="text-align: right;">2</td>
+<td>2B BE xor <code>0x13a7</code></td>
+<td>signed 16-bit immediate (opcode 84 uses xor <code>0xe184</code>)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">59</td>
+<td><code>PUSH_F64</code></td>
+<td style="text-align: right;">8</td>
+<td>each byte xor 213</td>
+<td>IEEE-754 double</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">90</td>
+<td><code>CALL_METHOD</code></td>
+<td style="text-align: right;">3</td>
+<td>2B BE xor <code>0x4c5f</code>; 1B xor <code>0x5f</code></td>
+<td><code>obj[str#idx](args...)</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>The result is recognizable stack-based code. For example, this is the beginning of the recovered bootstrap:</p>
+<div class="codewrap"><div class="code-top"><span>f0, first six decoded instructions</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>GET_LOCAL slot[1]
+SET_GLOBAL g[0]
+MAKE_CLOSURE f1 (envSlot=0)
+SET_GLOBAL g[48]
+MAKE_CLOSURE f2 (envSlot=0)
+SET_GLOBAL g[47]</code></pre>
+</div><p>The first pair loads the supplied <code>this</code> value and stores it in a global. The next pairs build closures for other functions and store them in global slots. The bytecode is not simply a list of Windows API calls; it is a small language with its own values, lexical environments and call machinery.</p>
+<p>Branch offsets use different bases. <code>JMP</code> (29), <code>JMP_IF_TRUE</code> (63), and <code>JMP_IF_FALSE</code> (71) sign-extend a 16-bit offset and target <code>pc+1 + s16</code>. <code>JMP_IF_NOT_UNDEF</code> (19) and <code>JMP_IF_NULLISH</code> (68) use an unsigned 16-bit offset and target <code>pc+1 + u16</code>; the nullish test compares tags <code>0xFFF9</code> and <code>0xFFFA</code>. <code>SET_TRY</code> (79) targets <code>pc+1 + u16</code>, and a raw zero clears the handler. <code>FOR_ITER</code> (26) uses <code>pc+3 + u16</code>. Each opcode fixes its own endianness: <code>JMP</code>, <code>JMP_IF_TRUE</code>, and <code>JMP_IF_NOT_UNDEF</code> use 2-byte little-endian fields, while <code>JMP_IF_FALSE</code>, <code>JMP_IF_NULLISH</code>, <code>FOR_ITER</code>, and <code>SET_TRY</code> use big-endian.</p>
+<p>Two opcodes connect bytecode to the wasm table. <code>CALL_BUILTIN</code> (45) takes a slot and argument count and calls the matching <code>funcref</code> with <code>(this, argvPtr, argc) -&gt; i64</code>. <code>PUSH_FUNC</code> (17) pushes a kind-5 function object whose <code>+36</code> builtin flag is 1, pointing at a table slot. Across the bytecode, <code>CALL_BUILTIN</code> names 22 distinct slots and <code>PUSH_FUNC</code> names 25; their union is 42 of the 47 table entries, leaving slots 14, 19, 32, 42, and 45 unreferenced. Named examples include slot 0 <code>rt_pushIterable</code>, slot 1 <code>rt_vmStepInternal</code>, slot 10 <code>rt_sha256Digest</code>, slot 25 <code>rt_regexMatch</code>, slot 28 <code>rt_registerTypeProto</code>, and slot 35 <code>rt_invokeWithByteSlice</code>.</p>
+<p>Most handlers call typed helper functions: <code>TO_NUM</code> calls <code>func 7</code> (<code>toNumberF64</code>), <code>BAND</code> and shifts reduce through <code>func 53</code>, <code>EQ</code> calls <code>func 75</code>, comparisons call <code>func 70</code>, truthiness calls <code>func 32</code>, <code>TYPEOF</code> calls <code>func 44</code>, and <code>ADD</code> calls <code>func 58</code>. The produced values still obey the tag scheme from the previous section: <code>PUSH_STR</code> yields a <code>T_STRING</code>, <code>PUSH_TRUE</code> and <code>PUSH_FALSE</code> yield <code>T_BOOL</code>, and <code>PUSH_NULL</code> yields <code>T_NULL</code>.</p>
+<p><code>SET_TRY</code> appears 21 times: 7 non-zero handler sites in 7 functions (<code>f1</code>, <code>f4</code>, <code>f13</code>, <code>f65</code>, <code>f93</code>, <code>f100</code>, <code>f175</code>) and 14 zero clears, two per try function. Those 7 functions are exactly the ones whose header has <code>flags &amp; 4</code> and the 7 whose own body contains a top-level <code>try {... } catch</code> in the reconstructed JavaScript output (other decompiled files contain nested closures' try blocks). <code>THROW</code> (94) has 12 sites in 12 functions.</p>
+<p>When a throw fires, <code>func 10</code> stores the value in global 3 and calls the <code>el</code> import; the host raises a JavaScript <code>Error</code> and unwinds the wasm stack. Functions with <code>flags &amp; 4</code> run inside <code>func 141</code>, <code>runFrameWithExceptionLoop</code>. Its first host action <code>X_TRY</code> (59) calls <code>q</code> with resume 0; if the host reports an exception, <code>func 141</code> restores the saved stack globals through <code>func 134</code> and retries with resume 1 when <code>frame+20</code> is nonzero. On the resume entry, <code>func 68</code> sets <code>sp = frame+28+8</code>, stores the pending exception at <code>sp-8</code>, sets <code>pc = frame+20</code>, and clears the handler slot. If no handler remains, <code>func 141</code> clears the frame's live flag and rethrows.</p>
+</section><section class="report-section" id="application-logic" aria-labelledby="application-logic-title"><h2 id="application-logic-title">Application logic<a class="heading-link" href="#application-logic" aria-label="Link to section">#</a></h2><p>Having recovered the instruction set, we can read the device-check application itself. Func 0 (<code>bootstrapRuntime</code>) initializes globals and returns the callable entry closure. That closure takes the six worker arguments seen earlier and constructs the field report. The distinction is useful: the 680 functions implement the application and its helpers, while the outer WASM implements their execution.</p>
+<p>There are two different namespaces for device-check fields. The server sends short wrapper names in <code>v</code> (such as <code>d1</code> and <code>d2</code>); the wrapper’s getters supply values to <code>app.given</code>. The inner VM has a separate fixed namespace of 8-hex field IDs. The live entry gets its requested IDs from the grant, whereas our probe requests all 185 known IDs. This tells us what the program can query in the decoded build, not that every field was collected in any given real session.</p>
+<h3 id="entry-and-bootstrap">Entry and bootstrap</h3>
+<p><code>f0</code> contains 1,167 bytes, 397 instructions, <code>numParams=0</code>, <code>reserve=7</code>. It defines the nested function table and returns <code>g_65</code>, the main IIFE result. <code>f96</code>, canonically <code>buildFingerprintReport</code>, is the exported entry behind that closure. It takes six parameters and calls <code>runPlatformCollectors</code> (<code>g_332</code>) with a callback that merges <code>collectSupplementalChecks</code> (<code>g_334</code>) into the quick result.</p>
+<p>The platform collector selects according to <code>probeCtx.system</code>:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th style="text-align: right;">Value</th>
+<th>Platform</th>
+<th>Collector</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">3</td>
+<td>macOS</td>
+<td><code>collectMacOsProfile</code> (f97)</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">4</td>
+<td>Windows</td>
+<td><code>collectWindowsProfile</code> (f99)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">5</td>
+<td>Linux</td>
+<td>Linux path</td>
+</tr>
+</tbody>
+</table>
+</div><p>Windows is the largest collector at 524 decompiled JavaScript lines. Each method is a lazy thunk keyed by an 8-hex field ID. The field accessor runs when the envelope builder visits it, rather than eagerly computing all values when the object is created.</p>
+<h3 id="185-field-ids-34-host-getters">185 field ids, 34 host getters</h3>
+<p>The wrapper contains 34 outer getters, plus special paths for <code>d176</code>, <code>d177</code>, <code>d129</code> and <code>d39</code>. Ten wrapper names go into <code>given</code>; other collected wrapper values go into host-side facts.</p>
+<div class="codewrap"><div class="code-top"><span>The ten given fields</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><div class="sourceCode"><pre class="sourceCode json"><code class="sourceCode json"><span><span class="ot">[</span><span class="st">"d10"</span><span class="ot">,</span> <span class="st">"d25"</span><span class="ot">,</span> <span class="st">"d28"</span><span class="ot">,</span> <span class="st">"d31"</span><span class="ot">,</span> <span class="st">"d130"</span><span class="ot">,</span></span>
+<span> <span class="st">"d222"</span><span class="ot">,</span> <span class="st">"d223"</span><span class="ot">,</span> <span class="st">"d224"</span><span class="ot">,</span> <span class="st">"d225"</span><span class="ot">,</span> <span class="st">"d226"</span><span class="ot">]</span></span></code></pre></div>
+</div><p>The inner collector has 185 IDs. Some map directly to the wrapper fields:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Wrapper value</th>
+<th>Inner ID</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>given.d129</code></td>
+<td><code>1e336a91</code></td>
+</tr>
+<tr class="even">
+<td><code>given.d130</code></td>
+<td><code>8fea3b41</code></td>
+</tr>
+<tr class="odd">
+<td><code>given.d176</code></td>
+<td><code>fc9abe1d</code></td>
+</tr>
+<tr class="even">
+<td><code>given.d225</code></td>
+<td><code>13b1c991</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>The Windows wrapper has no getter for <code>d223</code>, so it is absent from the given payload on this platform, while the inner collector still contains the <code>given.d223</code> branch. The observed 185-id report therefore omits 49 nullish fields, keeps 19 values in <code>v</code>, and lists 117 ids in <code>e</code>. The 117 error entries line up with the probe fixture's 117 <code>X_SET</code> writes onto <code>undefined</code>.</p>
+<h3 id="field-families">Field families</h3>
+<p>These IDs are not meaningful by themselves, but their implementations expose recognizable checks. The examples below include firmware identity, virtualization and debugging indicators, security settings, networking, display configuration and input-related application context.</p>
+<figure class="diagram" id="figure-04"><div class="fig-head"><span>FIG. 04</span><a href="#figure-04" aria-label="Link to figure 4">#</a></div><h3>Field families</h3><div class="fig-body"><div class="diagram-grid triple"><div class="dnode inner"><div class="node-head"><strong>Inner VM IDs</strong><span class="metric">185</span></div><div class="node-body"></div></div><div class="dnode host"><div class="node-head"><strong>Outer getters</strong><span class="metric">34</span></div><div class="node-body"></div></div><div class="dnode host"><div class="node-head"><strong>given whitelist</strong><span class="metric">10</span></div><div class="node-body"></div></div></div><label class="search-label" for="field-search">Search the examples</label><input id="field-search" type="search" placeholder="Filter by field name or ID" autocomplete="off"><div class="field-groups"><div class="field-group"><h4>Firmware &amp; machine identity</h4><div class="field-row" data-field><code>9717e2b2</code><span>tpmEkIdHash</span></div><div class="field-row" data-field><code>28ffb772</code><span>systemIdHash</span></div><div class="field-row" data-field><code>f9fca09c</code><span>smbiosIdHash</span></div><div class="field-row" data-field><code>71c9a5ba</code><span>boardIdHash</span></div><div class="field-row" data-field><code>de6219b6</code><span>userIdHash</span></div></div><div class="field-group"><h4>Virtualization, sandbox &amp; debug</h4><div class="field-row" data-field><code>176f9a08</code><span>vmServiceKeysPresent</span></div><div class="field-row" data-field><code>c8437475</code><span>vdiServiceKeysPresent</span></div><div class="field-row" data-field><code>ed2379c8</code><span>wineDetected</span></div><div class="field-row" data-field><code>2adc2418</code><span>kernelDebuggerEnabled</span></div><div class="field-row" data-field><code>20e1e207</code><span>ntQueryInfo165Bit0</span></div></div><div class="field-group"><h4>Firmware, security &amp; activation</h4><div class="field-row" data-field><code>68a9fb7f</code><span>isUefiFirmware</span></div><div class="field-row" data-field><code>fd20a411</code><span>tpmDeviceInfoWord</span></div><div class="field-row" data-field><code>4cb07c43</code><span>integrityPolicyState</span></div><div class="field-row" data-field><code>1d7b5c00</code><span>defenderServiceState</span></div><div class="field-row" data-field><code>d4d39952</code><span>tpmSrkIdHash</span></div><div class="field-row" data-field><code>f6c061a4</code><span>slGenuineStatus</span></div></div><div class="field-group"><h4>Network, power, display &amp; locale</h4><div class="field-row" data-field><code>99b70ae5</code><span>hasInterfaceWithMismatchedMac</span></div><div class="field-row" data-field><code>08b4de53</code><span>waveOutDeviceCount</span></div><div class="field-row" data-field><code>47bb2f76</code><span>displayModes</span></div><div class="field-row" data-field><code>b2b07fcd</code><span>timeServiceSource</span></div><div class="field-row" data-field><code>54c9f9a2</code><span>timezone</span></div><div class="field-row" data-field><code>9137d05d</code><span>onBatteryPower</span></div></div><div class="field-group"><h4>Host-provided app context</h4><div class="field-row" data-field><code>8a2bba4f</code><span>given.d10</span></div><div class="field-row" data-field><code>0bdefda7</code><span>given.d25</span></div><div class="field-row" data-field><code>a1ed83e5</code><span>given.d28</span></div><div class="field-row" data-field><code>1e336a91</code><span>given.d129</span></div><div class="field-row" data-field><code>fc9abe1d</code><span>given.d176</span></div><div class="field-row" data-field><code>5c7fe50c</code><span>given.d177</span></div><div class="field-row" data-field><code>13b1c991</code><span>given.d225</span></div></div></div><p id="field-empty" hidden>No matching examples.</p><div class="dpanel"><h4>Other collector data</h4>27 port rows / 10 agent rows / 146 tool rows / 143 distinct regex programs (147 call sites)</div></div><figcaption><a href="https://github.com/voidlet/umber-finch/blob/main/fields.tsv">View the complete field mapping</a></figcaption></figure>
+
+<p>The identity fields are mostly one-way hashes. The collector reads a raw identifier (TPM EK public bytes, SMBIOS type 1 bytes, board field, SQM machine id, font list) and passes it through <code>hashIdentifier</code> with a domain label such as <code>tpm_ek_id</code> or <code>smbios_id</code>. The collector also contains three signature tables (27 port rows, 10 macOS daemon rows, 146 tool rows) and a step-bytecode regex matcher.</p>
+<p>Hashing an identifier does not make the collection anonymous. If a derived value remains stable across reports, it can potentially be used to correlate the same machine without exposing the original identifier. The code tells us which identifiers are read and transformed; it does not tell us how the service uses them.</p>
+<h3 id="descriptor-mini-language-and-probectxask">Descriptor mini-language and <code>probeCtx.ask</code></h3>
+<p>The inner interpreter is not making direct Win32 calls. It passes a descriptor string through <code>probeCtx.ask(name, arg)</code>. The string is essentially a compact query description for the surrounding native code: a type character followed by pipe-separated fields. There are 75 <code>registerDescriptor</code> calls across 68 source lines, plus factories that build paths and registry keys at startup. <code>registerDescriptor</code> (<code>g_72</code>) stores these strings and returns them unchanged. The script does not parse those descriptors itself.</p>
+<figure class="diagram" id="figure-05"><div class="fig-head"><span>FIG. 05</span><a href="#figure-05" aria-label="Link to figure 5">#</a></div><h3>Descriptor mini-language</h3><p class="fig-sub">75 calls to registerDescriptor across 68 source lines.</p><div class="fig-body"><div class="byte-grid four"><div class="byte output"><small>0</small><strong>Type letter</strong></div><div class="byte inner"><small>1</small><strong>Operand</strong></div><div class="byte inner"><small>2</small><strong>Operand</strong></div><div class="byte"><small>…</small><strong>More operands</strong></div></div><div class="descriptor-list"><div class="descriptor-row"><span class="descriptor-letter">A</span><code>A|basic|ntdll|NtQueryInformationProcess|g,60,b0,65536,0</code></div><div class="descriptor-row"><span class="descriptor-letter">g</span><code>g|iphlpapi|GetIfTable2|b0|FreeMibTable|8|1352</code></div><div class="descriptor-row"><span class="descriptor-letter">c</span><code>c|1</code></div><div class="descriptor-row"><span class="descriptor-letter">E</span><code>E|XDG_SESSION_ID,XDG_SESSION_TYPE,...</code></div><div class="descriptor-row"><span class="descriptor-letter">f</span><code>f|time|0|0</code></div></div><div class="dpanel"><h4>Lifecycle</h4><ol class="inline-steps"><li><code>registerDescriptor (g_72)</code></li><li><code>stored string</code></li><li><code>probeCtx.ask(name, arg)</code></li></ol><p>The inner program returns the descriptors unchanged; meanings are inferred from the consumers.</p></div></div></figure>
+
+<p><code>createProbeAccessor</code> (<code>f112</code>, <code>g_321</code>) wraps <code>ctx.ask</code> in a cache keyed by <code>name + "\n" + arg</code> and exposes <code>maybe</code>, <code>bytes</code>, <code>hours</code> and <code>env</code>. <code>maybe</code> returns <code>undefined</code> when a probe yields nothing; <code>bytes</code> throws <code>VmError</code> on the same answer. In the probe fixture, <code>probeCtx.ask</code> returns <code>undefined</code> for everything, so descriptors that require bytes end up throwing, while a few paths that tolerate missing values survive into <code>v</code>.</p>
+<h3 id="from-field-calls-to-report-fields">From field calls to report fields</h3>
+<p>The envelope builder (<code>f100</code>, <code>g_315</code>) visits the requested field IDs and invokes each corresponding getter. Non-null results become entries in <code>v</code>; thrown errors put the ID in <code>e</code>. Null or undefined values are omitted entirely. This means the inner JSON documents both successful data collection and failed checks. Its shape is:</p>
+<div class="codewrap"><div class="code-top"><span>Report JSON (schematic; values redacted)</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><div class="sourceCode"><pre class="sourceCode json"><code class="sourceCode json"><span><span class="fu">{</span></span>
+<span>  <span class="dt">"c"</span><span class="fu">:</span> <span class="st">"&lt;channelId&gt;"</span><span class="fu">,</span></span>
+<span>  <span class="dt">"v"</span><span class="fu">:</span> <span class="fu">{</span></span>
+<span>    <span class="dt">"&lt;field-id&gt;"</span><span class="fu">:</span> <span class="st">"&lt;returned value&gt;"</span></span>
+<span>  <span class="fu">},</span></span>
+<span>  <span class="dt">"e"</span><span class="fu">:</span> <span class="ot">[</span><span class="st">"&lt;errored field-id&gt;"</span><span class="ot">]</span></span>
+<span><span class="fu">}</span></span></code></pre></div>
+</div><p>In probe4, 185 requested IDs resulted in 19 reported values, 117 errors and 49 omissions. The JSON body was 1,692 bytes. The builder then pads it to <code>(floor(bodyLen / blockSize) + 1) * blockSize</code> before constructing the envelope, which begins with <code>[4, reportVersion]</code> and measured 8,291 bytes in this run.</p>
+</section><section class="report-section" id="signature-tables" aria-labelledby="signature-tables-title"><h2 id="signature-tables-title">Signature tables<a class="heading-link" href="#signature-tables" aria-label="Link to section">#</a></h2><p>The collector also contains tables for recognizing tool names, ports and macOS LaunchDaemons. These are not ordinary lists of plaintext names. In <code>g_303</code>, each list has a salt and encoded rows. The consumer <code>matchSignatureList</code> (<code>g_333</code>) makes an anchored pattern via <code>buildExactNamePattern</code>, then slides a window across the pattern. Each qualifying window is hashed and compared against the first eight bytes of a table row. Only with the matching digest can the rest of that row be XOR-decoded into its NUL-terminated category label. The result is a membership test that conceals individual candidates in the stored table.</p>
+<p>The window rule is a shape triple <code>[length, checksumMod64, probeWhole]</code>: exact length, character-code sum modulo 64, and whether the probe starts at the first character. Port entries were recovered by enumeration. Tool names and macOS LaunchDaemons were recovered using candidate lists, yielding the matching window and category label.</p>
+<p>All three tables share the same construction:</p>
+<div class="codewrap"><div class="code-top"><span></span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre><code>digest = SHA-256(utf8(salt_hex_text + window))
+row    = digest[0:8] || (label_utf8 || 0x00... XOR digest[8:32])</code></pre>
+</div><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>table</th>
+<th style="text-align: right;">salt (20.3155.1)</th>
+<th style="text-align: right;">shapes / rows</th>
+<th style="text-align: right;">decoded</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>tools</code></td>
+<td style="text-align: right;"><code>6f29f3f738a28469</code></td>
+<td style="text-align: right;">128 / 146</td>
+<td style="text-align: right;">87 / 146</td>
+</tr>
+<tr class="even">
+<td><code>ports</code></td>
+<td style="text-align: right;"><code>01002652dfa8fb6d</code></td>
+<td style="text-align: right;">21 / 27</td>
+<td style="text-align: right;">27 / 27</td>
+</tr>
+<tr class="odd">
+<td><code>agents</code></td>
+<td style="text-align: right;"><code>aaa342ea7e22b0f5</code></td>
+<td style="text-align: right;">10 / 10</td>
+<td style="text-align: right;">9 / 10</td>
+</tr>
+</tbody>
+</table>
+</div><p>The 19.39161.4 tables use other salts (<code>262d41137490afae</code>, <code>65c7fd57cd03306b</code>, <code>03914a1215ac72ea</code>) and hold 143, 25 and 9 rows.</p>
+<p>Decoded ports include 22 <code>ssh</code>, 3389 <code>rdp</code>, 5900 <code>vnc</code>, 9222 <code>devtools</code>, 50325 <code>adspower</code> and 54345 <code>bitbrowser</code>; 20.3155.1 adds 18960 and 18965, both <code>other</code>. Tool rows map windows to categories: <code>^x64dbg</code> to <code>debugger</code>, <code>^memu$</code> to <code>android_player</code>, <code>^clash-</code> to <code>clash</code>, <code>^proxifier</code> to <code>proxifier</code>, <code>^browserautomationstudio</code> to <code>rpa</code>. The <code>agents</code> rows read macOS LaunchDaemons: <code>veertu</code> gives <code>anka</code>, <code>cirruslabs</code> gives <code>tart</code>, <code>.orka</code> and <code>macstadium</code> give <code>macstadium</code>, <code>^com.amazon.ec2</code> gives <code>aws</code>, <code>^com.vmware.launchd.tools</code> gives <code>vmware</code>.</p>
+<p>The candidate search has not resolved 60 rows: 59 tool rows and one <code>agents</code> row. The 20.3155.1 tables also add port shapes <code>[7,10,true]</code> and <code>[7,15,true]</code> (the decoded 18960 and 18965 rows), tool shapes <code>[15,46,true]</code>, <code>[17,8,true]</code> and <code>[20,7,true]</code>, and an <code>agents</code> shape <code>[19,18,true]</code>; no decoded tool or agents candidate uses the new tool or agents shapes yet.</p>
+</section><section class="report-section" id="regex-engine" aria-labelledby="regex-engine-title"><h2 id="regex-engine-title">Regex engine<a class="heading-link" href="#regex-engine" aria-label="Link to section">#</a></h2><p>The inner interpreter has another interpreter of sorts: a regex matcher. Rather than storing readable regex source for each check, the constant pool contains strings of small matching programs. The runtime reads the header to determine how to begin a match, then runs the following instruction units.</p>
+<p>Three call sites in the recovered program ask builtin slot 25, named <code>rt_regexMatch</code>, to run a regular expression. The "patterns" are pooled strings whose code units are a small program: a 19-unit header, then instructions. There are 143 distinct strings in the constant pool (147 call sites; four programs are used twice). Unit 0 is the capture count, units 2 through 17 a 128-bit bitmap of allowed first ASCII characters, unit 18 a non-ASCII first-character flag, and unit 1 an ignore-case bit. Start at unit 19 and it is a self-contained NFA.</p>
+<p>WAT func 135 at slot 25 drives the match; WAT func 74 is the matcher, func 91 the first-character prefilter, func 102 the class test, and func 139 the stack guard. Func 135 scans positions from the requested index, filters with func 91, clears capture slots, and runs func 74 for an anchored attempt. Fewer than four arguments returns <code>true</code> on a match; four returns an array of the full match, capture groups, and an <code>index</code> property; no match returns <code>T_NULL</code>.</p>
+<p>The opcode forms are raw literal <code>0x00</code>, UTF-16 class ranges <code>0x01</code>, ordered greedy split <code>0x02</code>, jump <code>0x03</code>, capture-slot store <code>0x04</code>, start and end anchors <code>0x05</code>, ASCII word boundary <code>0x06</code> (unused here), lookahead <code>0x07</code> (one use), accept <code>0x08</code>, first-character dispatch <code>0x09</code>, and inline shifted literals at <code>0x28</code> and above. Reachable counts across the 147 call sites (143 distinct programs) include 1,773 shifted literals, 223 classes, 132 slot stores, 74 splits, and 148 accepts. Backtracking restores saved capture slots; the stack holds 16,383 entries before func 139 raises <code>X_FULL</code>. Both builds carry the same 143 distinct strings; func 74 and func 135 differ by two bytes each, shifted stack addresses.</p>
+</section><section class="report-section" id="host-communication" aria-labelledby="host-communication-title"><h2 id="host-communication-title">Host communication<a class="heading-link" href="#host-communication" aria-label="Link to section">#</a></h2><p>So far we have treated the application as code executing entirely inside WASM. But its device queries and crypto operations require external work. The host interface is the bridge to that work. <code>ok.KS</code> accepts an integer action ID, the JavaScript handler map determines what that action means, and values are exchanged in fixed scratch slots within the shared linear memory.</p>
+<p>Consider a typical host action. The VM writes tagged values into <code>A</code> and <code>B</code>, invokes the import, and then reads the result from <code>OUT</code>. The layout is convenient to express as an ABI table:</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th style="text-align: right;">Address</th>
+<th>Symbol</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: right;">288</td>
+<td><code>OUT</code></td>
+<td>Result or thrown error (8-byte tagged value)</td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">304</td>
+<td><code>A</code></td>
+<td>First 8-byte tagged operand</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">672</td>
+<td><code>C</code></td>
+<td>Assigned value for <code>X_SET</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: right;">1096</td>
+<td><code>B</code></td>
+<td>Second 8-byte tagged operand</td>
+</tr>
+<tr class="odd">
+<td style="text-align: right;">1304..1375</td>
+<td><code>STAGE</code></td>
+<td>Callback <code>this</code> plus up to eight arguments</td>
+</tr>
+</tbody>
+</table>
+</div><div class="codewrap"><div class="code-top"><span>Host dispatch ABI (schematic)</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>WASM writes operands into A / B / C as required
+status = ok.KS(actionId, raw1, raw2)
+WASM reads OUT
+
+status 0 : result
+status 1 : error object in OUT</code></pre>
+</div><p>Rather than import a separate Windows API for every probe, the runtime can call a function value supplied by the host. Understanding the action dispatcher and the native binding is therefore essential to understanding its effective capabilities.</p>
+<p>The descriptor defines 29 action ids, from <code>X_KEYS</code> (38) to <code>X_ARRAY</code> (66); 26 have handlers. <code>X_NEW</code> (45), <code>X_DELETE</code> (61) and <code>X_INSTANCE</code> (63) are named in the descriptor and absent from the host map. If wasm calls one, <code>N.get(id)</code> is undefined, the TypeError is caught and returned as status 1. Static reading narrowed the gap: functions 116 and 124, the <code>X_INSTANCE</code> and <code>X_DELETE</code> call sites, have no callers, no export, and no place in the element table, and the inner VM has no DELETE or INSTANCEOF opcode. Function 34 calls <code>X_NEW</code> only when a <code>new</code> expression targets a non-wasm constructor, and the only such site is a promise bridge that synchronous report runs do not enter. The sandbox probes never hit 45, 61 or 63.</p>
+<p>Values are 8-byte slots. Numbers are raw IEEE-754 doubles with a high 16-bit tag below 65529; the special tags are <code>T_UNDEFINED</code> 65529, <code>T_NULL</code> 65530, <code>T_OBJECT</code> 65531, <code>T_LONG</code> 65532, <code>T_HOST</code> 65533, <code>T_STRING</code> 65534 and <code>T_BOOL</code> 65535. A <code>T_HOST</code> value keeps a host reference index in its low half and a subtype in bits 32 to 35: function, bytes, object, array are the four the host produces (<code>H_FUNCTION</code> 2, <code>H_BYTES</code> 3, <code>H_OBJECT</code> 4, <code>H_ARRAY</code> 7). Strings longer than 2,048 characters stay outside wasm as <code>T_LONG</code> host references and are only copied into a <code>T_STRING</code> object by <code>X_TEXT</code>, which refuses anything over 65,536 characters.</p>
+<p>Property access goes through <code>mO</code>. It returns the allow-listed properties <code>length</code>, <code>message</code> and <code>call</code> directly, throws TypeError on <code>constructor</code>, <code>caller</code>, <code>callee</code> or <code>arguments</code>, and otherwise exposes only own properties, returning undefined for the rest. <code>X_SET</code> is narrower still: the only accepted write is an Error object's <code>message</code>, read as a string from slot C. Every other assignment throws.</p>
+<p>Wasm re-enters itself through the host. <code>X_TRY</code> (59) calls back into the wasm export <code>q</code>, which either runs function 68 or copies staged arguments onto the wasm stack and calls the wrapped function. The host-side closure created by <code>X_WRAP</code> (48) stores <code>this</code> and up to eight arguments in STAGE, calls back with <code>k(target, argc)</code>, and returns whatever the re-entry produces. The global allow-list includes <code>queueMicrotask</code> beside <code>String</code>, <code>Number</code>, <code>Math</code>, <code>Object</code>, <code>Reflect</code>, <code>Array</code>, <code>Promise</code> and <code>Uint8Array</code>. The inner runtime queues its flush closure through that function; when the host runs the callback, it is calling an <code>X_WRAP</code> closure, so the microtask re-enters wasm by the same <code>enter</code> path. Sandbox probes confirmed the loop: <code>vl(444984, 0)</code> issued <code>KS(59, 4294522312, 0)</code>, where <code>4294522312 = (0 - 444984) mod 2^32</code>, and the host side answered by calling <code>exports.q(4294522312, 0)</code>. The shipped probe record is the 19.39161.4 run and shows the same loop at 443728 and 4294523568.</p>
+<figure class="diagram" id="figure-06"><div class="fig-head"><span>FIG. 06</span><a href="#figure-06" aria-label="Link to figure 6">#</a></div><h3>Host boundary</h3><div class="fig-body"><div class="route-chart"><div class="route-header"><span></span><div class="route-lanes"><span>Host</span><span>WASM</span><span>Inner VM</span></div><span>Operation</span></div><div class="route-row"><span class="route-number">01</span><div class="route-lanes" aria-label="Host to WASM"><span class="lane-cell send">CALL</span><span class="lane-cell receive">RECV</span><span class="lane-cell idle">–</span></div><div class="route-event"><small>Host to WASM</small><strong>Instantiate with ok.KS, ok.Ef, ok.el</strong></div></div><div class="route-row"><span class="route-number">02</span><div class="route-lanes" aria-label="Host to WASM"><span class="lane-cell send">CALL</span><span class="lane-cell receive">RECV</span><span class="lane-cell idle">–</span></div><div class="route-event"><small>Host to WASM</small><strong>xp() twice: 0, then 444984</strong></div></div><div class="route-row"><span class="route-number">03</span><div class="route-lanes" aria-label="Host to Inner VM"><span class="lane-cell send">CALL</span><span class="lane-cell relay">VIA</span><span class="lane-cell receive">RECV</span></div><div class="route-event"><small>Host to Inner VM</small><strong>vl(handle, 0); returned entry closure runs</strong></div></div><div class="route-row"><span class="route-number">04</span><div class="route-lanes" aria-label="Inner VM to Host"><span class="lane-cell receive">RECV</span><span class="lane-cell relay">VIA</span><span class="lane-cell send">CALL</span></div><div class="route-event"><small>Inner VM to Host</small><strong>Fill A/B; call KS(actionId, raw1, raw2)</strong></div></div><div class="route-row"><span class="route-number">05</span><div class="route-lanes" aria-label="Host to WASM"><span class="lane-cell send">CALL</span><span class="lane-cell receive">RECV</span><span class="lane-cell idle">–</span></div><div class="route-event"><small>Host to WASM</small><strong>Handler writes OUT, returns status 0 or 1</strong></div></div><div class="route-row"><span class="route-number">06</span><div class="route-lanes" aria-label="Host to Inner VM"><span class="lane-cell send">CALL</span><span class="lane-cell relay">VIA</span><span class="lane-cell receive">RECV</span></div><div class="route-event"><small>Host to Inner VM</small><strong>X_TRY (59) reenters via q</strong></div></div></div><div class="dpanel"><h4>Descriptor scratch slots</h4><div class="diagram-grid five"><div class="dnode host"><div class="node-head"><strong>OUT</strong><span class="metric">288</span></div><div class="node-body"></div></div><div class="dnode host"><div class="node-head"><strong>A</strong><span class="metric">304</span></div><div class="node-body"></div></div><div class="dnode host"><div class="node-head"><strong>C</strong><span class="metric">672</span></div><div class="node-body"></div></div><div class="dnode host"><div class="node-head"><strong>B</strong><span class="metric">1096</span></div><div class="node-body"></div></div><div class="dnode host"><div class="node-head"><strong>STAGE</strong><span class="metric">1304</span></div><div class="node-body"></div></div></div></div><div class="diagram-grid "><div class="dnode host"><div class="node-head"><strong>probeCtx</strong></div><div class="node-body">ask(name, arg) checks a 15-second deadline before invoking native umberFinchAsk.</div></div><div class="dnode wasm"><div class="node-head"><strong>cryptoCtx</strong></div><div class="node-body">agree (P-256 ECDH), pad (AES-256-CTR), random, wrap (X-Wing KEM)</div></div></div><div class="dpanel"><h4>Unwired actions</h4><code>X_NEW (45)</code> / <code>X_DELETE (61)</code> / <code>X_INSTANCE (63)</code></div></div></figure>
+
+<p>The app receives two host contexts. One provides cryptographic operations, while the other supplies the local facts and the native query interface.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Context</th>
+<th>Member</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>cryptoCtx</code></td>
+<td><code>agree</code></td>
+<td>65-byte P-256 public key in, 97-byte result out</td>
+</tr>
+<tr class="even">
+<td><code>cryptoCtx</code></td>
+<td><code>pad</code></td>
+<td>AES-256-CTR keystream over zeros</td>
+</tr>
+<tr class="odd">
+<td><code>cryptoCtx</code></td>
+<td><code>random</code></td>
+<td>Random bytes</td>
+</tr>
+<tr class="even">
+<td><code>cryptoCtx</code></td>
+<td><code>wrap</code></td>
+<td>KEM path</td>
+</tr>
+<tr class="odd">
+<td><code>probeCtx</code></td>
+<td>app fields, process versions, notice</td>
+<td>Host-provided facts</td>
+</tr>
+<tr class="even">
+<td><code>probeCtx</code></td>
+<td><code>ask(name, arg)</code></td>
+<td>Checks a 15-second deadline, forwards to native ask</td>
+</tr>
+</tbody>
+</table>
+</div><p>The inner runtime invokes <code>ask</code> with a label and stringified argument, caching by <code>label + "\n" + arg</code>. It does not establish a direct connection to Anthropic. Requests and report transmission are mediated by the host application.</p>
+<p>The entry call takes six arguments: field ids, challenge, one byte <code>r0</code>, key material, <code>cryptoCtx</code> and <code>probeCtx</code>. Probes showed <code>r0</code> passes through unvalidated and lands in report byte 1 as <code>r0 &amp; 0xff</code>; only a 65-byte key material takes the <code>agree</code> path, everything else tested takes <code>wrap</code>.</p>
+</section><section class="report-section" id="cryptography-and-report-generation" aria-labelledby="cryptography-and-report-generation-title"><h2 id="cryptography-and-report-generation-title">Cryptography and report generation<a class="heading-link" href="#cryptography-and-report-generation" aria-label="Link to section">#</a></h2><p>The JSON object does not leave the client in readable form. <code>assembleReportEnvelope</code> pads it, encrypts it and appends a 16-byte authentication tag. The ECDH fixture produced an 8,291-byte envelope beginning with two bytes: a constant version marker <code>04</code> and the supplied report version (<code>04 04</code> in our fixture and <code>04 01</code> in LiteLoaderCC’s reported run).</p>
+<p>There are two different cryptographic layers here: the server-provided AES-GCM key that opens the distributed payload, and the session keys used for the report. Encrypting the report controls who can read the output; it does not reduce the data the collector can request.</p>
+<p>The decompiler produced misleading output for the keyed hash. The decompiled <code>f0094.js</code> appeared to compute <code>xorKey(0x36)</code> and then discard the result. The real <code>f94</code> bytecode builds one array, pushes <code>xorKey(54)</code> into it first, then spreads the rest of the arguments into the same array before hashing. With that inner block present, a report produced by the assembled bytecode authenticates; with it absent, the tag fails.</p>
+<p>The implementation uses standard SHA-256, a keyed hash and AES-256-CTR, with either P-256 ECDH or X-Wing KEM key establishment.</p>
+<h3 id="the-hash-core">The hash core</h3>
+<p><code>rt_sha256Digest</code> is ordinary FIPS 180-4 SHA-256. The compression function is func 115, and the 288-byte data segment at memory address 2424 decodes word by word into the standard SHA-256 K table at 2424 and IV table at 2680: <code>mem32(2424 + 4i) ^ ((4i + 4) * -1095907175 mod 2^32)</code> for <code>i</code> 0 to 63, and <code>mem32(2680 + 4j) ^ ((260 + 4j) * -1095907175 mod 2^32)</code> for <code>j</code> 0 to 7. A clean-room reimplementation matched <code>hashlib.sha256</code> for 304 message lengths. Across 20.3155.1 and 19.39161.4, the SHA-256 family functions (40, 80, 84, 115, 130, 131, 142) are byte-identical; only func 14 differs, in its six prefix constants and one fallback pointer.</p>
+<p>The separate <code>rt_shaDigest24</code> hashes a fixed 24-byte prefix plus its input. The prefix resolves to <code>b"ds2-mask"</code> followed by 16 zero bytes (the runtime <code>global4</code> ends at 84704 in 20.3155.1 and 84200 in 19.39161.4). It is not called by the inner program.</p>
+<h3 id="the-keyed-hash-corrected">The keyed hash, corrected</h3>
+<p>The construction recovered from the bytecode and host wrapper is:</p>
+<div class="codewrap"><div class="code-top"><span></span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre><code>inner  = SHA-256(xorKey(0x36) || concat(rest))
+result = SHA-256(pad64(key) XOR 0x5c || inner)</code></pre>
+</div><p><code>xorKey(mask)</code> is 64 bytes of <code>key[i] ^ mask</code>; missing key bytes become <code>mask</code>, and key bytes past 64 are ignored. For keys up to 64 bytes this is standard HMAC-SHA-256. For longer keys the target truncates where standard HMAC would hash the key first. Four of the five call sites use the labels <code>ds4-seal</code>, <code>ds4-root</code>, <code>pad</code>, and <code>mac</code>; the fifth hashes <code>iv || paddedBody</code> under <code>macKey</code> with no label.</p>
+<h3 id="sealing-a-report-65-byte-p-256-path">Sealing a report (65-byte P-256 path)</h3>
+<p>When the key material is 65 bytes, the host runs P-256 ECDH using Node’s <code>prime256v1</code>. ECDH is a key agreement operation: each side can derive a shared secret from its own private key and the other party’s public key. The host calls <code>generateKeys()</code> for a fresh 65-byte public key and <code>computeSecret(keyMaterial)</code> for the 32-byte shared secret. It passes both back to the inner application:</p>
+<div class="codewrap"><div class="code-top"><span>agree() result</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>bytes 0..64    ephemeral public key  (65 B; seal)
+bytes 65..96   shared secret         (32 B)</code></pre>
+</div><p>The VM uses the shared secret and public inputs to derive the session, pad and MAC keys:</p>
+<div class="codewrap"><div class="code-top"><span></span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre><code>sealKey    = keyed_hash("ds4-seal", shared_secret)
+sessionKey = keyed_hash(sealKey, "ds4-root" || [reportVersion] || seal || keyMaterial || [1])
+padKey     = keyed_hash(sessionKey, "pad")
+macKey     = keyed_hash(sessionKey, "mac")</code></pre>
+</div><p><code>paddedLength = (floor(bodyLen / blockSize) + 1) * blockSize</code>, so it rounds up to the next block boundary, adding between 1 and <code>blockSize</code> bytes. The host <code>pad</code> returns AES-256-CTR keystream over that many zero bytes; the VM XORs the JSON body plus 0x20 space padding against it. The tag is the first 16 bytes of <code>keyed_hash(macKey, iv || paddedBody)</code>. The envelope is:</p>
+<div class="codewrap"><div class="code-top"><span></span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre><code>[04][reportVersion][seal 65][iv 16][paddedBody][mac 16]</code></pre>
+</div><figure class="diagram" id="figure-07"><div class="fig-head"><span>FIG. 07</span><a href="#figure-07" aria-label="Link to figure 7">#</a></div><h3>Report envelope</h3><p class="fig-sub">8,291 bytes (P-256 report)</p><div class="fig-body"><div data-inspect-group><div class="scale-caption">Envelope fields (schematic)</div><div class="envelope"><button type="button" class="env-seg host" style="flex:400" data-inspect-key="0" data-name="Header" data-range="0–1" data-size="2 B" data-description="0x04 + report version" aria-pressed="false" aria-label="Header: 0–1"><strong>Header</strong><small>2 B</small></button><button type="button" class="env-seg wasm" style="flex:400" data-inspect-key="1" data-name="Seal" data-range="2–66" data-size="65 B" data-description="Ephemeral public key" aria-pressed="false" aria-label="Seal: 2–66"><strong>Seal</strong><small>65 B</small></button><button type="button" class="env-seg inner" style="flex:400" data-inspect-key="2" data-name="IV" data-range="67–82" data-size="16 B" data-description="AES-CTR IV" aria-pressed="false" aria-label="IV: 67–82"><strong>IV</strong><small>16 B</small></button><button type="button" class="env-seg output" style="flex:8192" data-inspect-key="3" data-name="Padded body" data-range="83–8274" data-size="8,192 B" data-description="Encrypted JSON + padding" aria-pressed="false" aria-label="Padded body: 83–8274"><strong>Padded body</strong><small>8,192 B</small></button><button type="button" class="env-seg host" style="flex:400" data-inspect-key="4" data-name="MAC" data-range="8275–8290" data-size="16 B" data-description="Truncated keyed hash" aria-pressed="false" aria-label="MAC: 8275–8290"><strong>MAC</strong><small>16 B</small></button></div><div class="scale-caption">Actual byte proportions</div><div class="envelope real-scale"><button type="button" class="env-seg host" style="flex:2" data-inspect-key="0" data-name="Header" data-range="0–1" data-size="2 B" data-description="0x04 + report version" aria-pressed="false" aria-label="Header: 0–1"></button><button type="button" class="env-seg wasm" style="flex:65" data-inspect-key="1" data-name="Seal" data-range="2–66" data-size="65 B" data-description="Ephemeral public key" aria-pressed="false" aria-label="Seal: 2–66"></button><button type="button" class="env-seg inner" style="flex:16" data-inspect-key="2" data-name="IV" data-range="67–82" data-size="16 B" data-description="AES-CTR IV" aria-pressed="false" aria-label="IV: 67–82"></button><button type="button" class="env-seg output" style="flex:8192" data-inspect-key="3" data-name="Padded body" data-range="83–8274" data-size="8,192 B" data-description="Encrypted JSON + padding" aria-pressed="false" aria-label="Padded body: 83–8274"></button><button type="button" class="env-seg host" style="flex:16" data-inspect-key="4" data-name="MAC" data-range="8275–8290" data-size="16 B" data-description="Truncated keyed hash" aria-pressed="false" aria-label="MAC: 8275–8290"></button></div><div class="inspect-detail" aria-live="polite"><div><strong data-inspect-name>Header</strong><span data-inspect-description>0x04 + report version</span></div><div class="inspect-values"><code data-inspect-range>0–1</code><small data-inspect-size>2 B</small></div></div></div><div class="diagram-table"><table><thead><tr><th>Field</th><th>Byte offsets</th><th>Length</th><th>Contents</th></tr></thead><tbody><tr><td>Header</td><td>0–1</td><td>2 B</td><td>0x04 + report version</td></tr><tr><td>Seal</td><td>2–66</td><td>65 B</td><td>Ephemeral public key</td></tr><tr><td>IV</td><td>67–82</td><td>16 B</td><td>AES-CTR IV</td></tr><tr><td>Padded body</td><td>83–8274</td><td>8192 B</td><td>Encrypted JSON + padding</td></tr><tr><td>MAC</td><td>8275–8290</td><td>16 B</td><td>Truncated keyed hash</td></tr></tbody></table></div><div class="diagram-grid triple"><div class="dnode inner"><div class="node-head"><strong>JSON body</strong><span class="metric">1,692 B</span></div><div class="node-body">43-character challenge</div></div><div class="dnode output"><div class="node-head"><strong>Values</strong><span class="metric">19</span></div><div class="node-body">v</div></div><div class="dnode host"><div class="node-head"><strong>Errors</strong><span class="metric">117</span></div><div class="node-body">e</div></div></div><p>Header: 04 04 in the probe fixture; 04 01 in LiteLoaderCC’s reported run. The JSON is space-padded to the next 8,192-byte boundary, then XORed with the keystream.</p></div></figure>
+
+<p>For the probe fixture <code>blockSize</code> is 8192 and the result is 8,291 bytes: 2 + 65 + 16 + 8192 + 16. The 1,692-byte JSON body has <code>c</code> as the 43-character challenge, <code>v</code> with 19 values and <code>e</code> with 117 error ids. The wire wrapper then sends <code>report[0:2] || a() || report[2:]</code>; on this path <code>a()</code> returns nothing.</p>
+<figure class="diagram" id="figure-08"><div class="fig-head"><span>FIG. 08</span><a href="#figure-08" aria-label="Link to figure 8">#</a></div><h3>Key establishment and report sealing</h3><div class="fig-body"><div class="dpanel"><h4>Keyed hash</h4><code>inner = SHA-256(xorKey(0x36) || concat(rest))</code><br><code>result = SHA-256(pad64(key) XOR 0x5c || inner)</code><p>Missing key bytes become the mask; bytes past 64 are ignored.</p></div><div class="diagram-grid "><div class="dpanel"><h4>A / 65-byte P-256 material</h4><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode host"><div class="node-head"><strong>Host agree</strong></div><div class="node-body">prime256v1 ECDH: 65 B public key + 32 B secret = 97 B</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode inner"><div class="node-head"><strong>Seal key</strong></div><div class="node-body"><code>keyed_hash("ds4-seal", shared_secret)</code></div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">03</span></div><div class="step-content"><div class="dnode inner"><div class="node-head"><strong>Session key</strong></div><div class="node-body"><code>keyed_hash(sealKey, "ds4-root" || [reportVersion] || seal || keyMaterial || [1])</code></div></div></div></li></ol></div><div class="dpanel"><h4>B / Other key lengths</h4><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode host"><div class="node-head"><strong>Random session key</strong></div><div class="node-body">32 random bytes</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>HPKE wrap</strong></div><div class="node-body"><code>cryptoCtx.wrap(sessionKey, "ds4-root" || [reportVersion])</code></div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">03</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>X-Wing</strong></div><div class="node-body">ML-KEM-768 + X25519; 41,057 B embedded KEM. KEM 25722, KDF 1, AEAD 2. Encapsulation 1,120 B + ciphertext 48 B.</div></div></div></li></ol></div></div><div class="diagram-grid "><div class="dnode inner"><div class="node-head"><strong>Pad key</strong></div><div class="node-body"><code>keyed_hash(sessionKey, "pad")</code><p>AES-256-CTR keystream over zero bytes.</p></div></div><div class="dnode output"><div class="node-head"><strong>MAC key</strong></div><div class="node-body"><code>keyed_hash(sessionKey, "mac")</code><p><code>keyed_hash(macKey, iv || paddedBody)[:16]</code></p></div></div></div></div></figure>
+
+<h3 id="the-wrap-path">The wrap path</h3>
+<p>The host code describes a second path, not exercised end to end with a captured <code>next</code> key. When key material is not 65 bytes, the session key is 32 random bytes and <code>cryptoCtx.wrap(sessionKey, "ds4-root" || [reportVersion])</code> seals it with HPKE base mode. The embedded KEM module is 41,057 bytes, sha256 <code class="hash">669123395e482493d3a0580afe20e984fe68b56943bfb0199470229b632c020c</code>; its strings name <code>ml-kem-0.3.4</code>, <code>curve25519-dalek-4.1.3</code>, <code>module-lattice-0.2.4</code>, <code>hybrid-array-0.4.13</code> and <code>dlmalloc-0.2.14</code>, which identify ML-KEM-768 + X25519; the host bundle supplies the <code>MLKEM768-X25519</code> label and the HPKE suite ids (KEM 25722, KDF HKDF-SHA256 1, AEAD AES-256-GCM 2). A <code>next</code> key is 1,623 base64url chars, decoding to a 1-byte report version plus a 1,216-byte public key. Encapsulation contributes 1,120 bytes and the encrypted session key 48 bytes; <code>tce</code> splices <code>[enc 1120][ct 48]</code> after the 2-byte header of the report envelope.</p>
+</section><section class="report-section" id="native-addon-and-umberfinchstep" aria-labelledby="native-addon-and-umberfinchstep-title"><h2 id="native-addon-and-umberfinchstep-title">Native addon and <code>umberFinchStep</code><a class="heading-link" href="#native-addon-and-umberfinchstep" aria-label="Link to section">#</a></h2><p>The native library responsible for direct machine queries is <code>claude-native-binding.node</code>, a PE32+ x86-64 DLL of 15,432,016 bytes with image base <code>0x180000000</code> and sha256 <code class="hash">91020b9faaa9cb1244d7825223e7e3b2ed80ea683a4cd9bb198908277522b262</code>. Its sole PE export, <code>napi_register_module_v1</code>, registers 385 N-API properties. Three of them carry the <code>umberFinch</code> name: <code>umberFinchAsk</code>, <code>umberFinchNow</code>, and <code>umberFinchStep</code>.</p>
+<p><code>umberFinchAsk</code> takes a buffer key, a query string, and an extra string, then checks a sorted table of 1,285 16-byte values at <code>va:0x180b479c0</code>. Each value is the first 16 bytes of <code>HMAC-SHA256(key, "reach:" + query)</code> stored byte-reversed as a little-endian u128, which is also the table's sort order, so the table is an allowlist of permitted reach queries. Matching entries against the 283 descriptors built by the inner-VM initializer gives 283 recovered preimages out of 1,285. The descriptor set comes from the UmberDecompiler inner-VM listing; the allowlist table is read from the native binding in <code>Claude.msix</code>. The other 1,002 entries do not match any descriptor the 20.3155.1 or 19.39161.4 program builds; their preimages remain unknown.</p>
+<p><code>umberFinchNow</code> is a small Win32 helper at <code>va:0x1805bc060</code>: it calls <code>GetCurrentInputMessageSource</code>, maps <code>originId</code> 1 to 1 and 2 to 2 (anything else 0), and the wrapper uses the result as the index for the <code>d177</code> mouse-down source counters.</p>
+<p>The most interesting native path goes beyond an ordinary software fingerprint. A TPM (Trusted Platform Module) can hold keys and produce cryptographically bound statements about a platform. Here the native <code>umberFinchStep</code> export implements an attestation exchange. Its implementation at <code>va:0x1805bc3c0</code> takes a tag, a data buffer and a 32-byte key buffer. The tag selects a persisted Windows CNG key in the Microsoft Platform Crypto Provider; the host’s key argument is the 32-byte <code>sha256(signedString)</code> seed.</p>
+<p>A separate <code>hardwareKeySign</code> path signs a supplied digest through <code>NCryptSignHash</code> with a persisted key created by <code>hardwareKeyGetOrCreate</code> (<code>-p384</code> selects P-384, otherwise P-256). <code>umberFinchStep</code> does not call that sibling path. It communicates with the TPM itself.</p>
+<p>The native binding wraps the TPM work in a 0x340-byte async task before opening keys and submitting commands. The call chain is:</p>
+<div class="codewrap"><div class="code-top"><span>Native attestation call chain</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>0x1805bc3c0  umberFinchStep export
+0x1802095f0  poll task (copies 0x198 bytes to state+0x1a0)
+0x180714e10  spawn inner blocking task
+0x180b259a0  task vtable
+0x180688060  poll thunk
+0x18060ef40  closure
+0x180628dc0  open CNG key / read PCP_PLATFORMHANDLE
+0x1804fdb90  dispatch TPM operation</code></pre>
+</div><p>Through <code>LoadLibraryExW</code>, the native code loads <code>tbs</code> and resolves <code>Tbsip_Submit_Command</code> and <code>Tbsi_Get_TCG_Log_Ex</code>. This is where the client can submit commands to the TPM and retrieve the firmware measured-boot log.</p>
+<p><code>va:0x1804fdb90</code> is a strict dispatcher on the data length. Only four lengths are accepted: 0, 8, 40, and 258.</p>
+<figure class="diagram" id="figure-09"><div class="fig-head"><span>FIG. 09</span><a href="#figure-09" aria-label="Link to figure 9">#</a></div><h3>TPM attestation dispatcher</h3><p class="fig-sub">Native dispatcher: 0x1804fdb90</p><div class="fig-body"><div class="diagram-table"><table><thead><tr><th>Length</th><th>Wrapper step</th><th>Operation</th></tr></thead><tbody><tr><td>0 B</td><td>nativeStep()</td><td>GetCapability; ReadPublic on 0x81010001; TPM2B_PUBLIC</td></tr><tr><td>258 B</td><td>nativeStep(w258)</td><td>Policy session, attestation key, salted HMAC session; handles + public blob</td></tr><tr><td>40 B</td><td>nativeStep(header8, o32)</td><td>Certify twice, quote PCR 7 + 12, EK cert and chain, firmware log</td></tr><tr><td>8 B</td><td>nativeStep(header8)</td><td>Validate two handles; flush session and object handles</td></tr></tbody></table></div><details class="diagram-detail"><summary>0 bytes / Read public key</summary><div><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_GetCapability</strong></div><div class="node-body">Query TPM capabilities.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_ReadPublic</strong></div><div class="node-body">Read persistent handle <code>0x81010001</code>; return the <code>TPM2B_PUBLIC</code> blob.</div></div></div></li></ol></div></details><details class="diagram-detail" open><summary>258 bytes / Key setup</summary><div><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_StartAuthSession</strong></div><div class="node-body">Open a policy session with an empty salt, a 16-zero-byte <code>nonceCaller</code> and template <code>01 00 10 00 0b</code>.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_PolicySecret</strong></div><div class="node-body">Use <code>TPM_RH_ENDORSEMENT</code> and the policy session to authorize the key operation.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">03</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_Create</strong></div><div class="node-body">Create a P-384 restricted signing key under <code>0x81010001</code>. Attributes <code>0x00050472</code>, ECDSA, SHA-256 name algorithm. The scheme hash starts as SHA-384 (<code>0c 00 04</code> at <code>0x180b3f310</code>) and retries as SHA-256 (<code>0b 00 04</code> at <code>0x180b3f313</code>).</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">04</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_PolicySecret</strong></div><div class="node-body">Authorize the next key operation through the policy session.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">05</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_Load</strong></div><div class="node-body">Load the created attestation key.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">06</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_FlushContext</strong></div><div class="node-body">Flush the policy session.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">07</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_ReadPublic</strong></div><div class="node-body">Read the loaded object’s public area.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">08</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_StartAuthSession</strong></div><div class="node-body">Open the salted HMAC session with <code>0x81010001</code>, <code>TPM_RH_NULL</code>, the 258-byte <code>encryptedSalt</code> and template <code>00 00 10 00 0b</code>.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">09</span></div><div class="step-content"><div class="dnode output"><div class="node-head"><strong>Return handles and public blob</strong></div><div class="node-body">The first eight bytes (4-byte object handle and 4-byte session handle) become <code>header8</code>; the rest is <code>r</code>, the public blob sent to the server.</div></div></div></li></ol></div></details><details class="diagram-detail" open><summary>40 bytes / Proof assembly</summary><div><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Validate input</strong></div><div class="node-body">The 40 bytes are <code>header8</code> plus server <code>o32</code>. Object handle must start with <code>0x80</code> (transient), session handle with <code>0x02</code>; key length must equal <code>0x20</code>.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_ReadPublic</strong></div><div class="node-body">Read the persistent key public area and require <code>TPM_OA_NO_DA</code> at payload offset +8.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">03</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_Certify · first</strong></div><div class="node-body">Use the loaded object handle and <code>TPM_RH_NULL</code>, with the server HMAC in the session authorization area.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">04</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_Certify · second</strong></div><div class="node-body">Use the persistent key and loaded key with qualifying data <code>00 20 || seed32</code>.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">05</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_Quote</strong></div><div class="node-body">Use the loaded key. Selection <code>00 00 00 01 00 0b 03 80 10 00</code> specifies SHA-256 PCR 7 and PCR 12.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">06</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Read EK certificate</strong></div><div class="node-body">Read NV index <code>0x01C00002</code> via <code>va:0x1804cfb60</code>; at most <code>0xa00</code> bytes per index in <code>0x200</code>-byte chunks.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">07</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Read EK chain</strong></div><div class="node-body">Concatenate NV indices <code>0x01C00100</code>, <code>0x01C00101</code> and <code>0x01C00102</code> using the same helper.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">08</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Read firmware log</strong></div><div class="node-body">Read <code>Tbsi_Get_TCG_Log_Ex</code> and filter the result at <code>va:0x1804ff6a0</code> (see Figure 10).</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">09</span></div><div class="step-content"><div class="dnode output"><div class="node-head"><strong>Serialize proof</strong></div><div class="node-body">Seven length-prefixed fields, in the order shown below.</div></div></div></li></ol></div></details><details class="diagram-detail"><summary>8 bytes / Cleanup</summary><div><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Validate handles</strong></div><div class="node-body">Validate the object and session handles.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>TPM2_FlushContext</strong></div><div class="node-body">Flush the session and object handles (cleanup path).</div></div></div></li></ol></div></details></div></figure>
+
+<p>The 258-byte exchange establishes the attestation key and session, returning the public blob to the host. The next 40-byte exchange supplies the authorization needed to assemble the hardware proof. Its firmware log is filtered before serialization.</p>
+<p>The filter retains events for PCR 7 or PCR 12, excluding event type 3, and requires a SHA-256 digest in each selected event. It emits <code>u8 pcr || u32be eventType || digest || u16be length || data</code>. The data caps are <code>0x400</code> or <code>0x40</code>; over-cap data, or data containing either little-endian word <code>0x00050020</code> or <code>0x00050023</code>, is replaced with a zero-length field. A missing or too-large parse becomes the two-byte empty log field <code>00 00</code>.</p>
+<figure class="diagram" id="figure-10"><div class="fig-head"><span>FIG. 10</span><a href="#figure-10" aria-label="Link to figure 10">#</a></div><h3>Firmware log filter</h3><p class="fig-sub">0x1804ff6a0</p><div class="fig-body"><div class="diagram-grid "><ol class="step-flow"><li><div class="step-marker"><span class="step-index" aria-hidden="true">01</span></div><div class="step-content"><div class="dnode host"><div class="node-head"><strong>Firmware log</strong></div><div class="node-body"><code>Tbsi_Get_TCG_Log_Ex</code></div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">02</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Event selection</strong></div><div class="node-body">Keep PCR 7 or 12, excluding event type 3.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">03</span></div><div class="step-content"><div class="dnode wasm"><div class="node-head"><strong>Digest selection</strong></div><div class="node-body">SHA-256 digest must be present.</div></div></div></li><li><div class="step-marker"><span class="step-index" aria-hidden="true">04</span></div><div class="step-content"><div class="dnode output"><div class="node-head"><strong>Record</strong></div><div class="node-body">u8 pcr | u32be eventType | digest | u16be length | data</div></div></div></li></ol><div class="dpanel"><h4>Length handling</h4><p>Data caps are 0x400 or 0x40. Length is set to zero if over cap or if data contains either little-endian word <code>0x00050020</code> or <code>0x00050023</code>. The event is retained.</p><p>Missing or too-large parse: <code>00 00</code>.</p></div></div><div class="dpanel"><h4>Seven proof fields in order</h4><ol class="proof-list"><li>Persistent key public area</li><li>Certify #1</li><li>Certify #2</li><li>Quote</li><li>EK certificate</li><li>EK chain</li><li>Filtered TCG log</li></ol></div></div></figure>
+
+<p>The final proof is not JSON. It is a vector of seven binary fields, each prefixed with a two-byte big-endian length. At <code>va:0x18084a0b0</code>, the native code walks seven <code>Vec&lt;u8&gt;</code> entries and serializes them in this order:</p>
+<div class="codewrap"><div class="code-top"><span>Attestation proof fields</span><button class="small-button" type="button" data-copy aria-label="Copy code">Copy</button></div><pre class="text"><code>[u16be length][persistent key public area (TPM2B size stripped)]
+[u16be length][Certify #1 result]
+[u16be length][Certify #2 result]
+[u16be length][Quote result]
+[u16be length][EK certificate]
+[u16be length][EK certificate chain]
+[u16be length][filtered TCG log]</code></pre>
+</div><p>Certify #1 uses the raw <code>va:0x1804cf1f0</code> payload after the 10-byte TPM header. The wrapped Certify #2 and Quote bytes come from <code>va:0x1804d0080</code>, after stripping response parameterSize and trailing authorization. The tag-0x8002 TPM response framing is an optional response handle, then a four-byte big-endian parameterSize, then parameters.</p>
+<p>This goes beyond asking whether a user’s system has a particular configuration. The protocol is structured to produce hardware-backed evidence about the platform and its keys. What the server demands or does with that evidence cannot be determined from the client implementation.</p>
+</section><section class="report-section" id="remaining-questions" aria-labelledby="remaining-questions-title"><h2 id="remaining-questions-title">Remaining questions<a class="heading-link" href="#remaining-questions" aria-label="Link to section">#</a></h2><ul>
+<li><strong>Runtime TPM responses.</strong> umberFinchStep's TPM command templates, handles and proof ordering are static facts, but the bytes the chip returns are produced at run time. Nothing in the binary contains them. The meaning of the 40-byte closure result beyond the proof vector also remains untested.</li>
+<li><strong>Allowlist preimages.</strong> <code>umberFinchAsk</code> checks 1,285 sorted 16-byte entries, each the first 16 bytes of <code>HMAC-SHA256(grant_key, "reach:" + query)</code> stored in reversed byte order. The keyed hash is one-way; recovered preimages came from enumerating candidate strings and descriptors (283 of 1,285, including all 152 Windows labels observed in the probe runs).</li>
+<li><strong>Signature table labels.</strong> The three salted tables hold 146 tool, 10 agent and 27 port entries; their salts are known, but SHA-256 preimages only gave back 27/27 ports, 9/10 agents and 87/146 tools.</li>
+<li><strong>Container blocks 0, 2 and 3.</strong> In 20.3155.1 only block 1 opens with the captured grant. The other three blocks do not decrypt with that key; the key that would open them is not in the client evidence, and how it is distributed is unknown.</li>
+<li><strong>The original compiler.</strong> The image's structure is clear (function records, headers, salts, opcode table), but the language and toolchain that emitted it are not in the artifact.</li>
+<li><strong>What happens on the server.</strong> The report leaves the client, base64url-encoded, and that is the last visible step. Risk rules, weights and decisions live on the other side and are not in anything we can read.</li>
+<li><strong>Why 20.3155.2 dropped it.</strong> LiteLoaderCC's update records the removal and gives no reason.</li>
+<li><strong>Host paths not exercised.</strong> Whether the native hardware-key path (<code>d39</code>, <code>NCryptSignHash</code>) is reached from the step future is unproven; three of the 29 X_* host action ids (<code>X_NEW</code>, <code>X_DELETE</code>, <code>X_INSTANCE</code>) have call sites in the wasm but are absent from the worker's host action map (<code>M</code>); whether that is intentional or unfinished is unknown.</li>
+</ul>
+<figure class="diagram" id="figure-11"><div class="fig-head"><span>FIG. 11</span><a href="#figure-11" aria-label="Link to figure 11">#</a></div><h3>Probe coverage</h3><p class="fig-sub">20.3155.1</p><div class="fig-body"><div class="chart-controls" role="group" aria-label="Probe chart series"><button type="button" data-series="both" aria-pressed="true">Both</button><button type="button" data-series="actions" aria-pressed="false">Host actions</button><button type="button" data-series="asks" aria-pressed="false">Ask calls</button></div><div class="chart-key"><span><i class="legend-swatch actions"></i>Host actions</span><span><i class="legend-swatch asks"></i>Ask calls</span></div><div class="bars"><div class="bar-row"><strong>probe3</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:11.333%"></span><b>51</b></div><div class="bar-track ask-track"><span class="asks" style="width:0.000%"></span><b>0</b></div></div></div><div class="bar-row"><strong>probe3b</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:10.889%"></span><b>49</b></div><div class="bar-track ask-track"><span class="asks" style="width:0.000%"></span><b>0</b></div></div></div><div class="bar-row"><strong>probe4 win</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:97.778%"></span><b>440</b></div><div class="bar-track ask-track"><span class="asks" style="width:28.667%"></span><b>129</b></div></div></div><div class="bar-row"><strong>probe4 mac</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:66.889%"></span><b>301</b></div><div class="bar-track ask-track"><span class="asks" style="width:19.556%"></span><b>88</b></div></div></div><div class="bar-row"><strong>probe4 linux</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:48.889%"></span><b>220</b></div><div class="bar-track ask-track"><span class="asks" style="width:12.444%"></span><b>56</b></div></div></div><div class="bar-row"><strong>probe6</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:98.444%"></span><b>443</b></div><div class="bar-track ask-track"><span class="asks" style="width:28.667%"></span><b>129</b></div></div></div><div class="bar-row"><strong>probe8zero</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:96.889%"></span><b>436</b></div><div class="bar-track ask-track"><span class="asks" style="width:31.556%"></span><b>142</b></div></div></div><div class="bar-row"><strong>probe8one</strong><div class="bar-pair"><div class="bar-track action-track"><span class="actions" style="width:97.778%"></span><b>440</b></div><div class="bar-track ask-track"><span class="asks" style="width:32.889%"></span><b>148</b></div></div></div></div><div class="dpanel"><h4>Windows ask-label coverage</h4><div class="coverage"><div><strong>probe4</strong><div class="coverage-track"><span style="width:78.947%"></span></div><code>120/152</code></div><div><strong>probe8zero</strong><div class="coverage-track"><span style="width:86.184%"></span></div><code>131/152</code></div><div><strong>probe8one</strong><div class="coverage-track"><span style="width:90.789%"></span></div><code>138/152</code></div><div><strong>all probes</strong><div class="coverage-track"><span style="width:100.000%"></span></div><code>152/152</code></div></div></div></div></figure>
+</section><section class="report-section" id="appendix-a-evidence-glossary-references" aria-labelledby="appendix-a-evidence-glossary-references-title"><h2 id="appendix-a-evidence-glossary-references-title">Appendix A: evidence, glossary, references<a class="heading-link" href="#appendix-a-evidence-glossary-references" aria-label="Link to section">#</a></h2><h3 id="artifact-hashes">Artifact hashes</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>artifact</th>
+<th style="text-align: right;">size</th>
+<th>sha256</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>20.3155.1 <code>umber-finch.bin</code></td>
+<td style="text-align: right;">255,597</td>
+<td><code class="hash">9f95cf5235891c154b92b2ab55afce0bc15e7ec924621aa1d5cce6fa2f3a3a08</code></td>
+</tr>
+<tr class="even">
+<td>20.3155.1 <code>program.wasm</code></td>
+<td style="text-align: right;">61,712</td>
+<td><code class="hash">1efe5bdff8112c22eb6af7cbac356b2c5585b07c06afbed8757a876b9c7ae896</code></td>
+</tr>
+<tr class="odd">
+<td>20.3155.1 <code>program.wat</code></td>
+<td style="text-align: right;">582,554</td>
+<td><code class="hash">ad27510d223c4e11f69b46cccd3ae5d85d5ae5010039443d6d01a48f99f8a7e7</code></td>
+</tr>
+<tr class="even">
+<td>20.3155.1 <code>descriptor.json</code> (pretty-printed)</td>
+<td style="text-align: right;">1,200</td>
+<td><code class="hash">e4fd4661e4a2241767f32e4212c0229d31b16d5fe7aaf0898693732d365a1892</code></td>
+</tr>
+<tr class="odd">
+<td>20.3155.1 decrypted descriptor (raw, in container)</td>
+<td style="text-align: right;">814</td>
+<td><code class="hash">382ddf097937deeb97b53c0b6e95d3b89ae5b074ae52e35845d3b0ad389dd554</code></td>
+</tr>
+<tr class="even">
+<td>20.3155.1 unpacked memory image</td>
+<td style="text-align: right;">2,031,616</td>
+<td><code class="hash">42ec9cdd6ab4ec668bcd954682f0eddc66bac7e249f07d06b03ee5f8a4f8df33</code></td>
+</tr>
+<tr class="odd">
+<td>19.39161.4 <code>umber-finch.bin</code></td>
+<td style="text-align: right;">191,337</td>
+<td><code class="hash">141b6234bb2e3268fba32ae5892e7c3b7ad53dddcb2d2e624c09720002818429</code></td>
+</tr>
+<tr class="even">
+<td>19.39161.4 <code>program.wasm</code></td>
+<td style="text-align: right;">61,447</td>
+<td><code class="hash">d74a24a070e603ddfb32c0dc20789f7737dc9a6799eb7be7812a790699c82ca8</code></td>
+</tr>
+<tr class="odd">
+<td>19.39161.4 unpacked memory image</td>
+<td style="text-align: right;">2,031,616</td>
+<td><code class="hash">47ac8678af8bd1b19c065d7b8b35917a05eb69362d669725872f69af68d158b5</code></td>
+</tr>
+</tbody>
+</table>
+</div><p>The container, module and descriptor fingerprints come from LiteLoaderCC’s evidence. The memory-image hashes come from our extraction. Two stale entries in the upstream checksum file are documented in the companion repository.</p>
+<h3 id="further-material">Further material</h3>
+<p>The companion repository includes the <a href="https://github.com/voidlet/umber-finch/blob/main/fields.tsv">185-field index</a>, <a href="https://github.com/voidlet/umber-finch/blob/main/fields.md">outer field mapping</a>, <a href="https://github.com/voidlet/umber-finch/blob/main/opcodes.md">opcode table</a>, <a href="https://github.com/voidlet/umber-finch/blob/main/descriptors.md">descriptor reference</a> and <a href="https://github.com/voidlet/umber-finch/blob/main/regex.md">decoded regex programs</a>.</p>
+<p>The original evidence is from <a href="https://github.com/LiteLoaderCC/claude-risk-control-report/tree/384a163e">LiteLoaderCC</a> and the decompilation from <a href="https://github.com/66hh/UmberDecompiler/tree/b3d906a2">66hh</a>. Their respective licences are retained in the repository.</p>
+<h3 id="glossary">Glossary</h3>
+<ul>
+<li><strong>outer wasm / interpreter.</strong> <code>program.wasm</code>, 140 functions. Unpacks the nested image and runs the inner-VM dispatcher (func 68). It also marshals every call into and out of the inner VM.</li>
+<li><strong>inner VM / bytecode image.</strong> 680 function records in the unpacked memory (<code>mem.bin</code>), 78 valid opcodes, 1,398 strings.</li>
+<li><strong>descriptor.</strong> JSON inside the container. Gives the ABI memory map (<code>OUT</code>, <code>A</code>, <code>B</code>, <code>STAGE</code>), tag codes, host action ids.</li>
+<li><strong>grant.</strong> Server-issued blob. First 32 bytes are the AES-256-GCM key that opens the container.</li>
+<li><strong>field id.</strong> An 8-hex label (<code>"0b9559ed"</code>) naming one report field. The report JSON has <code>c</code> (challenge), <code>v</code> (values), <code>e</code> (errored ids).</li>
+<li><strong>probeCtx.ask(name, arg).</strong> Host function the program calls to reach native queries; backed by <code>native.umberFinchAsk</code>.</li>
+<li><strong>cryptoCtx.</strong> Host object with <code>agree</code> (P-256 ECDH), <code>pad</code> (AES-256-CTR), <code>random</code>.</li>
+<li><strong>umberFinch exports.</strong> <code>umberFinchAsk</code>, <code>Now</code> and <code>Step</code>: the three native exports specific to umber-finch. <code>Step</code> is the TPM 2.0 attestation path.</li>
+</ul>
+</section><section class="report-section" id="research-at-a-glance" aria-labelledby="research-at-a-glance-title"><h2 id="research-at-a-glance-title">Research at a glance<a class="heading-link" href="#research-at-a-glance" aria-label="Link to section">#</a></h2><div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable data table"><table>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Input</th>
+<th>Analysis</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td><code>umber-finch.bin</code>, 255,597 bytes, plus a captured <code>grant</code></td>
+<td>AES-256-GCM open each candidate block with <code>grant[0:32]</code></td>
+<td>block 1 opens: descriptor (814 B) plus <code>program.wasm</code> (61,712 B)</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td><code>descriptor.json</code></td>
+<td>read the <code>c</code> map and the name table</td>
+<td>memory offsets (<code>OUT=288</code>, <code>A=304</code>, <code>B=1096</code>, <code>STAGE=1304</code>), value tags, host action ids</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td><code>program.wasm</code></td>
+<td><code>wasm2wat</code>, look at imports/exports</td>
+<td>three imports (<code>KS</code>, <code>Ef</code>, <code>el</code>), five exports (<code>Ay</code>, <code>Le</code>, <code>vl</code>, <code>q</code>, <code>xp</code>), 140 functions</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>the same wasm</td>
+<td>call <code>xp</code> twice in a sandboxed shim</td>
+<td>0, then <code>444984</code>: a nested image was unpacked into linear memory (2,031,616 B)</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td>the unpacked memory</td>
+<td>apply the position mask, read the pointer tables</td>
+<td>1,398 strings at <code>13976</code>, 680 function records at <code>46871</code>, a table at <code>157008</code></td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td>the function records</td>
+<td>read the 4-byte headers</td>
+<td><code>[numParams, numSlots, reserve, flags]</code> and a code span per function</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td>func 68, the dispatcher</td>
+<td>read the switch, then the operand decode</td>
+<td>95 opcode slots, 78 valid, one XOR salt per operand field</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td>the 680 functions</td>
+<td>disassemble and decompile</td>
+<td>the inner program: bootstrap <code>f0</code>, an entry closure, 185 field accessors</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td>the program's calls out</td>
+<td>read the ABI windows and the host actions</td>
+<td>29 X_* action ids (26 wired), <code>probeCtx.ask</code>, <code>cryptoCtx</code></td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td>the report path</td>
+<td>follow the crypto helper and the seal</td>
+<td>keyed hash, AES-CTR pad, P-256 ECDH, 8,291-byte envelope, 1,692-byte body</td>
+</tr>
+<tr class="odd">
+<td>11</td>
+<td>the native addon</td>
+<td>list the N-API exports, read <code>umberFinchStep</code></td>
+<td>385 N-API properties, HMAC allowlist of 1,285 entries, TPM 2.0 attestation producing a 7-part proof</td>
+</tr>
+<tr class="even">
+<td>12</td>
+<td>the old version</td>
+<td>diff 19.39161.4 against 20.3155.1</td>
+<td>same shape, 1,392 strings, 14,092 instructions, tables at other offsets</td>
+</tr>
+</tbody>
+</table>
+</div></section><section class="report-section" id="reproducing-the-analysis" aria-labelledby="reproducing-the-analysis-title"><h2 id="reproducing-the-analysis-title">Reproducing the analysis<a class="heading-link" href="#reproducing-the-analysis" aria-label="Link to section">#</a></h2><p>The <a href="https://github.com/voidlet/umber-finch">research repository</a> contains format notes, reconstructed field and function names, and static extraction tools. It does not redistribute the complete decompiled program, encrypted container, decrypted WebAssembly, captured grants, device reports or memory dumps.</p>
+<p>If you have an authorized local copy of the already-decrypted module and descriptor, the unpack-only harness materializes its memory without implementing the native probe interface. The extractor then reads the bytecode records without executing the inner collection program. Both versions can be processed with the same tools.</p>
+<p>See the <a href="https://github.com/voidlet/umber-finch/blob/main/reproduce.md">reproduction guide</a> for prerequisites, commands and expected hashes.</p>
+</section><footer><span>umber-finch / technical report</span><a class="backtop" href="#top">Back to top</a></footer></article></div><script>(() => {
+  document.addEventListener('click', e => {
+    const nav = e.target.closest('.mobile-toc a');
+    if (nav) nav.closest('details').removeAttribute('open');
+  });
+  const headings = [...document.querySelectorAll('.report-section')];
+  const links = [...document.querySelectorAll('.toc-list a')];
+  let queued=false;
+  const update=()=>{
+    const h = document.documentElement;
+    const max = h.scrollHeight-innerHeight;
+    document.querySelector('#progress').style.width = (max>0 ? scrollY/max*100 : 0)+'%';
+    let current='';
+    for(const section of headings){if(section.getBoundingClientRect().top<=150) current=section.id;else break}
+    links.forEach(a=>{const active=a.hash==='#'+current;a.classList.toggle('active',active);if(active)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current')});
+    queued=false;
+  };
+  addEventListener('scroll',()=>{if(!queued){queued=true;requestAnimationFrame(update)}},{passive:true});
+  update();
+  const search=document.querySelector('#field-search');
+  search?.addEventListener('input',()=>{
+    const value=search.value.trim().toLowerCase();
+    let count=0;
+    document.querySelectorAll('.field-group').forEach(group=>{
+      let n=0;
+      group.querySelectorAll('[data-field]').forEach(row=>{
+        row.hidden=!row.textContent.toLowerCase().includes(value);
+        if(!row.hidden){n++;count++}
+      });
+      group.hidden=n===0;
+    });
+    document.querySelector('#field-empty').hidden=count!==0;
+  });
+  document.addEventListener('click',async e=>{
+    const btn=e.target.closest('[data-copy]');
+    if(!btn) return;
+    const source=btn.parentElement.querySelector('code') || btn.closest('.codewrap')?.querySelector('pre');
+    const value=source?.textContent;
+    if(!value) return;
+    try{
+      if(navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
+      else{
+        const el=document.createElement('textarea');el.value=value;document.body.append(el);el.select();
+        if(!document.execCommand('copy'))throw Error('Clipboard unavailable');el.remove();
+      }
+      const label=btn.textContent;btn.textContent='Copied';setTimeout(()=>btn.textContent=label,1200)
+    }catch{btn.textContent='Select and copy'}
+  });
+})();
+document.querySelectorAll('[data-series]').forEach(button=>{
+  button.addEventListener('click',()=>{
+    const f=button.closest('figure');
+    f.classList.toggle('only-actions',button.dataset.series==='actions');
+    f.classList.toggle('only-asks',button.dataset.series==='asks');
+    f.querySelectorAll('[data-series]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+  });
+});
+
+document.querySelectorAll('[data-inspect-group]').forEach(group=>{
+  const regions=[...group.querySelectorAll('[data-inspect-key]')];
+  if(!regions.length) return;
+  let selected=regions[0].dataset.inspectKey;
+  const show=key=>{
+    const region=regions.find(r=>r.dataset.inspectKey===key);
+    if(!region) return;
+    regions.forEach(r=>{
+      r.classList.toggle('is-active',r.dataset.inspectKey===key);
+      r.setAttribute('aria-pressed',String(r.dataset.inspectKey===selected));
+    });
+    for(const field of ['name','range','size','description']){
+      group.querySelector('[data-inspect-'+field+']').textContent=region.dataset[field];
+    }
+  };
+  regions.forEach(region=>{
+    const key=region.dataset.inspectKey;
+    region.addEventListener('pointerenter',()=>show(key));
+    region.addEventListener('pointerleave',()=>show(selected));
+    region.addEventListener('focus',()=>show(key));
+    region.addEventListener('blur',()=>show(selected));
+    region.addEventListener('click',()=>{selected=key;show(key)});
+  });
+  show(selected);
+});
+
+ document.querySelector('.top-actions a[href="#contents"]').addEventListener('click',event=>{if(matchMedia('(max-width:760px)').matches){event.preventDefault();const toc=document.querySelector('#contents-mobile');toc.open=true;toc.scrollIntoView();}});
+</script></body></html>

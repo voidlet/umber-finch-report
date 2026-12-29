@@ -839,7 +839,40 @@ macKey     = keyed_hash(sessionKey, "mac")</code></pre>
 </div></section><section class="report-section" id="reproducing-the-analysis" aria-labelledby="reproducing-the-analysis-title"><h2 id="reproducing-the-analysis-title">Reproducing the analysis<a class="heading-link" href="#reproducing-the-analysis" aria-label="Link to section">#</a></h2><p>The <a href="https://github.com/voidlet/umber-finch">research repository</a> contains format notes, reconstructed field and function names, and static extraction tools. It does not redistribute the complete decompiled program, encrypted container, decrypted WebAssembly, captured grants, device reports or memory dumps.</p>
 <p>If you have an authorized local copy of the already-decrypted module and descriptor, the unpack-only harness materializes its memory without implementing the native probe interface. The extractor then reads the bytecode records without executing the inner collection program. Both versions can be processed with the same tools.</p>
 <p>See the <a href="https://github.com/voidlet/umber-finch/blob/main/reproduce.md">reproduction guide</a> for prerequisites, commands and expected hashes.</p>
-</section><footer><span>umber-finch / technical report</span><a class="backtop" href="#top">Back to top</a></footer></article></div><script>(() => {
+</section>
+
+<footer>
+  <span>umber-finch / technical report</span>
+
+  <span id="visitors" style="color: var(--accent)" hidden></span>
+
+  <a class="backtop" href="#top">Back to top</a>
+</footer>
+
+<img
+  src="https://voidlet.goatcounter.com/count?p=%2Fumber-finch-report%2F"
+  width="1"
+  height="1"
+  alt=""
+  referrerpolicy="no-referrer"
+  style="position:absolute;opacity:0"
+>
+
+<script>
+fetch("https://voidlet.goatcounter.com/counter/TOTAL.json", {
+    credentials: "omit",
+    referrerPolicy: "no-referrer"
+})
+.then(response => response.json())
+.then(data => {
+    const counter = document.getElementById("visitors");
+    counter.textContent = data.count + " visits";
+    counter.hidden = false;
+})
+.catch(() => {});
+</script>
+    
+</article></div><script>(() => {
   document.addEventListener('click', e => {
     const nav = e.target.closest('.mobile-toc a');
     if (nav) nav.closest('details').removeAttribute('open');
